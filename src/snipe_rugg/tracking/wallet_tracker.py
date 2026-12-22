@@ -36,6 +36,12 @@ from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.launchpad.detector import detect_launch
 from snipe_rugg.launchpad.models import LaunchEvent
 from snipe_rugg.providers.base import StreamingProvider, TransactionProvider
+from snipe_rugg.tracking.keys import (
+    token_mint_from_key,
+    token_subscription_key,
+    wallet_address_from_key,
+    wallet_subscription_key,
+)
 
 __all__ = [
     "AlertSink",
@@ -51,17 +57,8 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-_WALLET_SUBSCRIPTION_PREFIX = "wallet:"
-
-
-def wallet_subscription_key(address: str) -> str:
-    return f"{_WALLET_SUBSCRIPTION_PREFIX}{address}"
-
-
-def wallet_address_from_key(key: str) -> str | None:
-    if not key.startswith(_WALLET_SUBSCRIPTION_PREFIX):
-        return None
-    return key[len(_WALLET_SUBSCRIPTION_PREFIX) :]
+# Side effects of nearly every trade: stored, but never worth a notification.
+_BOOKKEEPING = frozenset({EventType.ACCOUNT_CREATE, EventType.ACCOUNT_CLOSE, EventType.APPROVAL})
 
 
 def event_type_of(event: BusinessEvent) -> EventType:
@@ -102,38 +99,40 @@ class WalletTracker:
         if address is None:
             return
 
+        if await self._active_wallet(address) is None:
+            return
+
+        # No database session is held while waiting on the network.
+        raw_tx = await self._rpc.get_transaction(event.signature)
+        event.latency.decoded_at = utc_now()
+        if raw_tx is None:
+            logger.warning("transaction_not_found", extra={"fields": {"signature": event.signature}})
+            return
+
+        decoded = self._decoder.decode(raw_tx)
+        business_events = classify(decoded, address)
+        detected = detect_launch(decoded)
+        event.latency.classified_at = utc_now()
+
         launch: LaunchEvent | None = None
         async with self._session_factory() as session:
             repo = WalletRepository(session)
             wallet = await repo.get_wallet(address)
             if wallet is None or wallet.status != WalletStatus.ACTIVE.value:
-                return
+                return  # removed or paused in the meantime
 
-            raw_tx = await self._rpc.get_transaction(event.signature)
-            event.latency.decoded_at = utc_now()
-            if raw_tx is None:
-                logger.warning("transaction_not_found", extra={"fields": {"signature": event.signature}})
-                return
-
-            decoded = self._decoder.decode(raw_tx)
-            business_events = classify(decoded, address)
-            event.latency.classified_at = utc_now()
-
-            for business_event in business_events:
-                if isinstance(business_event, NormalizedTrade):
-                    await repo.record_trade(business_event)
-                else:
-                    await repo.record_activity(business_event)
-
-            detected = detect_launch(decoded)
-            if detected is not None and detected.creator == address:
+            new_events = await repo.record_events(business_events)
+            if detected is not None and detected.creator == address and await repo.get_token(detected.mint) is None:
                 launch = detected
                 await repo.record_token_launch(launch)
 
             event.latency.persisted_at = utc_now()
             await session.commit()
 
-        for business_event in business_events:
+        if not new_events and launch is None:
+            return  # a replay of something already handled
+
+        for business_event in new_events:
             if self._should_alert(wallet, business_event):
                 await self._dispatch_alert(wallet, business_event, event)
             if isinstance(business_event, NormalizedTrade):
@@ -159,6 +158,11 @@ class WalletTracker:
                 creator_address=address,
                 latency=event.latency,
             )
+
+    async def _active_wallet(self, address: str) -> TrackedWallet | None:
+        async with self._session_factory() as session:
+            wallet = await WalletRepository(session).get_wallet(address)
+        return wallet if wallet is not None and wallet.status == WalletStatus.ACTIVE.value else None
 
     async def _dispatch_alert(
         self, wallet: TrackedWallet, business_event: BusinessEvent, chain_event: NormalizedChainEvent
@@ -221,6 +225,8 @@ class WalletTracker:
     @staticmethod
     def _should_alert(wallet: TrackedWallet, event: BusinessEvent) -> bool:
         event_type = event_type_of(event)
+        if event_type in _BOOKKEEPING:
+            return False
         if event_type is EventType.BUY and not wallet.alert_buys:
             return False
         if event_type is EventType.SELL and not wallet.alert_sells:
@@ -234,16 +240,3 @@ class WalletTracker:
             if sol_amount is not None and abs(sol_amount) < wallet.min_alert_sol:
                 return False
         return True
-
-
-_TOKEN_SUBSCRIPTION_PREFIX = "token:"
-
-
-def token_subscription_key(mint: str) -> str:
-    return f"{_TOKEN_SUBSCRIPTION_PREFIX}{mint}"
-
-
-def token_mint_from_key(key: str) -> str | None:
-    if not key.startswith(_TOKEN_SUBSCRIPTION_PREFIX):
-        return None
-    return key[len(_TOKEN_SUBSCRIPTION_PREFIX) :]

@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import asyncio
+
+from snipe_rugg.core.clock import utc_now
 from snipe_rugg.core.dedup import InMemoryDeduplicator
 from snipe_rugg.core.event_bus import EventBus
+from snipe_rugg.core.events import LatencyTrace, NormalizedChainEvent, SubscriptionKind
 from snipe_rugg.ingestion.pipeline import TOPIC_NORMALIZED_EVENT, IngestionPipeline
 from tests.helpers import raw_message_from_fixture, wait_until
 
@@ -66,3 +70,65 @@ async def test_unnormalizable_message_is_dropped_without_raising():
         assert received == []
     finally:
         await pipeline.stop()
+
+
+def _event(signature: str, key: str) -> NormalizedChainEvent:
+    return NormalizedChainEvent(
+        kind=SubscriptionKind.LOGS,
+        provider="solana_ws",
+        subscription_key=key,
+        signature=signature,
+        latency=LatencyTrace(provider_received_at=utc_now()),
+        raw={},
+    )
+
+
+async def test_one_transaction_reaches_every_subscription_that_matched_it():
+    """A tracked wallet's Pump.fun trade also matches the Pump.fun launch feed.
+    Whichever notification came second used to be dropped as a duplicate, so the
+    wallet's own alert was lost whenever the feed happened to be faster."""
+    pipeline, received = await _make_pipeline()
+    try:
+        await pipeline.ingest(_event("sig", "launch-firehose:pumpfun"))
+        await pipeline.ingest(_event("sig", "wallet:W"))
+        await pipeline.ingest(_event("sig", "wallet:W"))
+        await wait_until(lambda: len(received) == 2)
+        assert {e.subscription_key for e in received} == {"launch-firehose:pumpfun", "wallet:W"}
+        assert pipeline.stats()["deduped_total"] == 1
+    finally:
+        await pipeline.stop()
+
+
+async def test_a_slow_event_does_not_hold_up_other_wallets_but_keeps_its_own_order():
+    bus = EventBus()
+    pipeline = IngestionPipeline(deduplicator=InMemoryDeduplicator(), event_bus=bus)
+    release, done = asyncio.Event(), []
+
+    async def handler(event):
+        if event.signature == "slow-1":
+            await release.wait()
+        done.append(event.signature)
+
+    bus.subscribe(TOPIC_NORMALIZED_EVENT, handler)
+    await pipeline.start()
+    try:
+        await pipeline.ingest(_event("slow-1", "wallet:Slow"))
+        await pipeline.ingest(_event("slow-2", "wallet:Slow"))
+        for i in range(20):
+            await pipeline.ingest(_event(f"fast-{i}", f"wallet:Fast{i}"))
+        await wait_until(lambda: len(done) == 20)
+        assert not any(s.startswith("slow") for s in done)
+        release.set()
+        await wait_until(lambda: len(done) == 22)
+        assert done[-2:] == ["slow-1", "slow-2"]
+    finally:
+        await pipeline.stop()
+
+
+async def test_events_beyond_the_queue_limit_are_dropped_and_counted():
+    bus = EventBus()
+    pipeline = IngestionPipeline(deduplicator=InMemoryDeduplicator(), event_bus=bus, queue_maxsize=2)
+    for i in range(5):
+        await pipeline.ingest(_event(f"sig-{i}", "wallet:W"))
+    assert pipeline.stats()["dropped_total"] == 3
+    assert pipeline.stats()["queue_size"] == 2

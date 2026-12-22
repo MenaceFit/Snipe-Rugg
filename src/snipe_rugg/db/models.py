@@ -109,12 +109,15 @@ class TokenTrade(Base):
 class WalletActivity(Base):
     __tablename__ = "wallet_activity"
     __table_args__ = (
-        UniqueConstraint("signature", "wallet_address", "event_type", name="uq_activity_signature_wallet_type"),
+        UniqueConstraint("signature", "wallet_address", "ordinal", name="uq_activity_signature_wallet_ordinal"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
     wallet_address: Mapped[str] = mapped_column(String(64), index=True)
     signature: Mapped[str] = mapped_column(String(128), index=True)
+    ordinal: Mapped[int] = mapped_column(default=0)
+    """Position among this wallet's events in the transaction: one transaction
+    routinely holds several events of the same type (e.g. two accounts closed)."""
     event_type: Mapped[str] = mapped_column(String(32))
     mint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     amount: Mapped[Decimal | None] = mapped_column(ExactNumeric(38, 18), nullable=True)

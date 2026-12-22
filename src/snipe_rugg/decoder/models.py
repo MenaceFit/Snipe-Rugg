@@ -14,6 +14,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from snipe_rugg.decoder.constants import LAMPORTS_PER_SOL, WRAPPED_SOL_MINT
+
 
 class EventType(StrEnum):
     BUY = "BUY"
@@ -69,12 +71,14 @@ class DecodedTransaction(BaseModel):
     success: bool
     err: Any | None = None
     signer: str | None = None
+    signer_accounts: list[str] = Field(default_factory=list)
     programs: list[str] = Field(default_factory=list)
     accounts: list[str] = Field(default_factory=list)
     instructions: list[dict[str, Any]] = Field(default_factory=list)
     inner_instructions: list[dict[str, Any]] = Field(default_factory=list)
     sol_balance_changes: list[SolBalanceChange] = Field(default_factory=list)
     spl_balance_changes: list[SplBalanceChange] = Field(default_factory=list)
+    token_account_owners: dict[str, str] = Field(default_factory=dict)
     log_messages: list[str] = Field(default_factory=list)
     fee_lamports: int = 0
     raw: dict[str, Any] = Field(default_factory=dict)
@@ -84,6 +88,45 @@ class DecodedTransaction(BaseModel):
 
     def spl_deltas_for_owner(self, owner: str) -> list[SplBalanceChange]:
         return [c for c in self.spl_balance_changes if c.owner == owner]
+
+    @property
+    def signers(self) -> set[str]:
+        return set(self.signer_accounts) or ({self.signer} if self.signer else set())
+
+    def asset_deltas(self) -> dict[str, dict[str, Decimal]]:
+        """Net change of every asset per owner, as an economic amount.
+
+        "SOL" covers native and wrapped SOL together and includes the lamports
+        held by the owner's own token accounts, so creating an account (rent
+        out) or closing one (rent back) nets to zero instead of looking like a
+        ~0.002 SOL payment. The network fee is added back for the fee payer:
+        it is not part of what anyone paid or received for an asset."""
+        deltas: dict[str, dict[str, Decimal]] = {}
+
+        def add(owner: str, asset: str, amount: Decimal) -> None:
+            assets = deltas.setdefault(owner, {})
+            assets[asset] = assets.get(asset, Decimal(0)) + amount
+
+        lamports_seen = set()
+        for change in self.sol_balance_changes:
+            lamports_seen.add(change.account)
+            owner = self.token_account_owners.get(change.account, change.account)
+            add(owner, "SOL", Decimal(change.delta_lamports) / LAMPORTS_PER_SOL)
+        if self.fee_lamports and self.accounts:
+            add(self.accounts[0], "SOL", Decimal(self.fee_lamports) / LAMPORTS_PER_SOL)
+        for token in self.spl_balance_changes:
+            if token.owner is None:
+                continue
+            if token.mint == WRAPPED_SOL_MINT:
+                if token.account not in lamports_seen:
+                    add(token.owner, "SOL", token.delta_ui_amount)
+            else:
+                add(token.owner, token.mint, token.delta_ui_amount)
+        return {
+            owner: kept
+            for owner, assets in deltas.items()
+            if (kept := {asset: amount for asset, amount in assets.items() if amount})
+        }
 
     def all_instructions(self) -> list[dict[str, Any]]:
         return [*self.instructions, *self.inner_instructions]
@@ -103,6 +146,8 @@ class NormalizedTrade(BaseModel):
     block_time: datetime | None
     signature: str
     confidence: str
+    delivered_to: str | None = None
+    """Set when `wallet` paid but another wallet received the token."""
 
 
 class NormalizedActivity(BaseModel):

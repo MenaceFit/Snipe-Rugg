@@ -3,10 +3,11 @@ commands and the wallet tracker service both go through, so neither touches a
 SQLAlchemy session directly."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snipe_rugg.core.clock import utc_now
@@ -163,8 +164,39 @@ class WalletRepository:
         await self._session.flush()
         return row
 
-    async def record_activity(self, activity: NormalizedActivity) -> WalletActivity:
+    async def record_events(
+        self, events: Sequence[NormalizedTrade | NormalizedActivity]
+    ) -> list[NormalizedTrade | NormalizedActivity]:
+        """Store everything one wallet did in one transaction. Returns the events,
+        or nothing if that transaction was already stored: gap recovery and
+        provider redelivery both replay transactions, and a replay must neither
+        duplicate rows nor alert again. The rows are committed together, so
+        finding any of them means finding all of them."""
+        if not events:
+            return []
+        if await self._has_transaction(events[0].signature, events[0].wallet):
+            return []
+        for ordinal, event in enumerate(events):
+            if isinstance(event, NormalizedTrade):
+                await self.record_trade(event)
+            else:
+                await self.record_activity(event, ordinal=ordinal)
+        return list(events)
+
+    async def _has_transaction(self, signature: str, wallet: str) -> bool:
+        for table in (TokenTrade, WalletActivity):
+            found = await self._session.execute(
+                select(table.id).where(table.signature == signature, table.wallet_address == wallet).limit(1)
+            )
+            if found.first() is not None:
+                return True
+        return False
+
+    async def record_activity(self, activity: NormalizedActivity, *, ordinal: int | None = None) -> WalletActivity:
+        if ordinal is None:
+            ordinal = await self._next_ordinal(activity.signature, activity.wallet)
         row = WalletActivity(
+            ordinal=ordinal,
             wallet_address=activity.wallet,
             signature=activity.signature,
             event_type=activity.event_type.value,
@@ -178,6 +210,14 @@ class WalletRepository:
         self._session.add(row)
         await self._session.flush()
         return row
+
+    async def _next_ordinal(self, signature: str, wallet: str) -> int:
+        highest = await self._session.scalar(
+            select(func.max(WalletActivity.ordinal)).where(
+                WalletActivity.signature == signature, WalletActivity.wallet_address == wallet
+            )
+        )
+        return 0 if highest is None else highest + 1
 
     async def record_alert(
         self,

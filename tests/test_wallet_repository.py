@@ -14,8 +14,11 @@ from snipe_rugg.db.repository import (
     WalletNotFound,
     WalletRepository,
 )
+from snipe_rugg.decoder.classifier import classify
 from snipe_rugg.decoder.models import EventType, NormalizedActivity, NormalizedTrade
+from snipe_rugg.decoder.transaction_decoder import TransactionDecoder
 from snipe_rugg.launchpad.models import LaunchEvent, LaunchpadStatus
+from tests.helpers import load_mainnet
 
 
 @pytest.fixture
@@ -290,3 +293,13 @@ async def test_delete_dev_risk_signal_removes_stale_pattern(session):
     )
     await repo.delete_dev_risk_signal("DevWallet111", "SERIAL_LAUNCHER")
     assert await repo.get_dev_risk_signal("DevWallet111", "SERIAL_LAUNCHER") is None
+
+
+async def test_recording_the_same_transaction_twice_stores_it_once(session):
+    """Gap recovery and redelivery both replay transactions."""
+    repo = WalletRepository(session)
+    tx = TransactionDecoder().decode(load_mainnet("sell_for_zec"))
+    events = classify(tx, tx.signer)
+    assert await repo.record_events(events) == events
+    assert await repo.record_events(events) == []
+    assert len(await repo.list_trades_for_wallet(tx.signer)) == 1

@@ -1,11 +1,9 @@
 """Async SQLAlchemy engine/session setup.
 
 Schema uses portable column types (String, Numeric, DateTime, Boolean, JSON) so
-the test suite runs against sqlite+aiosqlite without a running Postgres —
-production targets postgres+asyncpg per .env.example. Migrations (e.g. Alembic)
-aren't wired up yet; init_models() is create_all() convenience for development
-and tests, not a substitute for real migrations once this touches a database
-with data worth keeping.
+everything runs on sqlite+aiosqlite (the default) or postgres+asyncpg.
+init_models() creates missing tables and upgrades the few whose shape changed
+between releases (db/upgrade.py), so an existing database keeps its rows.
 """
 from __future__ import annotations
 
@@ -34,7 +32,11 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 
 async def init_models(engine: AsyncEngine) -> None:
+    import snipe_rugg.db.models  # noqa: F401  (registers the tables on Base)
+    from snipe_rugg.db.upgrade import upgrade_schema
+
     async with engine.begin() as conn:
+        await conn.run_sync(upgrade_schema)
         await conn.run_sync(Base.metadata.create_all)
 
 

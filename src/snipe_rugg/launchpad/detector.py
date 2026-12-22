@@ -22,6 +22,7 @@ from typing import Any, Protocol
 
 from snipe_rugg.decoder.constants import PUMP_FUN_PROGRAM
 from snipe_rugg.decoder.models import DecodedTransaction
+from snipe_rugg.launchpad.instructions import is_pump_fun_graduation, program_instructions
 from snipe_rugg.launchpad.models import LaunchEvent
 
 _INITIALIZE_MINT_TYPES = ("initializeMint", "initializeMint2")
@@ -46,7 +47,7 @@ class PumpFunLaunchDetector:
     """Priority 1 (spec section 18)."""
 
     def detect(self, tx: DecodedTransaction) -> LaunchEvent | None:
-        if PUMP_FUN_PROGRAM not in tx.programs:
+        if PUMP_FUN_PROGRAM not in tx.programs or is_pump_fun_graduation(tx.log_messages):
             return None
         mint_info = _find_initialize_mint(tx)
         if not mint_info or not mint_info.get("mint") or tx.signer is None:
@@ -69,6 +70,8 @@ class GenericTokenCreationDetector:
     """Fallback for a mint created outside any known launchpad (spec section 18)."""
 
     def detect(self, tx: DecodedTransaction) -> LaunchEvent | None:
+        if any(name == "CreatePool" for _, name in program_instructions(tx.log_messages)):
+            return None  # the new mint is a pool's LP token, not a launch
         for instr in tx.all_instructions():
             parsed = instr.get("parsed")
             if not isinstance(parsed, dict) or instr.get("program") not in ("spl-token", "spl-token-2022"):

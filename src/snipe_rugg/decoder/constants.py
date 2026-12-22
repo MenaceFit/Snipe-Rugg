@@ -19,23 +19,40 @@ STAKE_PROGRAM = "Stake11111111111111111111111111111111111"
 PUMP_FUN_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMPSWAP_PROGRAM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 RAYDIUM_AMM_V4_PROGRAM = "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8"
+RAYDIUM_CPMM_PROGRAM = "CPMMoo8L3F4NbTegBCKVNunggL7H1ZpdTHKxQB5qKP1C"
 JUPITER_V6_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
 
 DEX_PROGRAM_LABELS: dict[str, str] = {
     PUMP_FUN_PROGRAM: "Pump.fun",
     PUMPSWAP_PROGRAM: "PumpSwap",
     RAYDIUM_AMM_V4_PROGRAM: "Raydium",
+    RAYDIUM_CPMM_PROGRAM: "Raydium",
     JUPITER_V6_PROGRAM: "Jupiter",
 }
 
 WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112"
 USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 
-# "SOL-equivalent" counter-assets for buy/sell classification (spec section 12/13):
-# spending one of these to receive some other token is a BUY, and the reverse is
-# a SELL. Native SOL (lamports, not an SPL mint at all) is handled separately in
-# the classifier via the SOL balance deltas.
-QUOTE_MINTS: frozenset[str] = frozenset({WRAPPED_SOL_MINT, USDC_MINT})
+# Assets other tokens are priced in (spec section 12/13): spending one of these to
+# receive some other token is a BUY, the reverse a SELL. "SOL" itself is handled
+# through lamport balances. Every address below was checked against DexScreener
+# (symbol and deep liquidity) in December 2026, not written from memory.
+QUOTE_MINTS: frozenset[str] = frozenset(
+    {
+        WRAPPED_SOL_MINT,
+        USDC_MINT,
+        "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",  # USDT
+        "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo",  # PYUSD
+        "USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB",  # USD1
+        "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH",  # USDG
+        "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",  # JitoSOL
+        "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",  # mSOL
+        "cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij",  # cbBTC
+        "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh",  # WBTC
+        "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",  # WETH
+        "A7bdiYdS5GjqGFtxf17ppRHtDKPkkRqbKtR27dxvQXaS",  # ZEC
+    }
+)
 
 SOL_DECIMALS = 9
 USDC_DECIMALS = 6

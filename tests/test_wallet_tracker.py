@@ -19,7 +19,7 @@ from snipe_rugg.tracking.wallet_tracker import (
     wallet_address_from_key,
     wallet_subscription_key,
 )
-from tests.helpers import FakeStreamingProvider, load_fixture
+from tests.helpers import FakeStreamingProvider, load_fixture, load_mainnet
 
 
 class FakeRpc:
@@ -308,3 +308,49 @@ async def test_launch_not_alerted_when_wallet_disables_launch_alerts(session_fac
     assert any(c[0] == "subscribe_logs" for c in provider.calls)
     async with session_factory() as session:
         assert await WalletRepository(session).get_token("NewPumpMintAccount1111111111111111111111111") is not None
+
+
+@pytest.mark.parametrize("name", ["sell_for_zec", "buy_delivered_to_another_wallet"])
+async def test_real_trades_are_saved_and_alerted(session_factory, name):
+    """These carry several account events of the same type, which used to violate
+    a unique constraint: the whole transaction was rolled back and never alerted."""
+    raw_tx = load_mainnet(name)
+    signature = raw_tx["transaction"]["signatures"][0]
+    wallet = raw_tx["transaction"]["message"]["accountKeys"][0]["pubkey"]
+    async with session_factory() as session:
+        await WalletRepository(session).add_wallet(wallet)
+        await session.commit()
+    sink = FakeAlertSink()
+    tracker = _tracker(session_factory, rpc=FakeRpc({signature: raw_tx}), sink=sink)
+    event = _chain_event(signature=signature, subscription_key=wallet_subscription_key(wallet))
+
+    await tracker.handle_normalized_event(event)
+    assert [e.side for _, e in sink.sent if isinstance(e, NormalizedTrade)] in ([EventType.SELL], [EventType.BUY])
+    async with session_factory() as session:
+        assert len(await WalletRepository(session).list_trades_for_wallet(wallet)) == 1
+
+    await tracker.handle_normalized_event(event)  # replayed by gap recovery
+    assert len(sink.sent) == 1
+
+
+async def test_a_wallet_removed_while_its_transaction_was_being_fetched_is_not_alerted(session_factory):
+    raw_tx = load_mainnet("sell_for_zec")
+    signature = raw_tx["transaction"]["signatures"][0]
+    wallet = raw_tx["transaction"]["message"]["accountKeys"][0]["pubkey"]
+    async with session_factory() as session:
+        await WalletRepository(session).add_wallet(wallet)
+        await session.commit()
+
+    class RemovingRpc(FakeRpc):
+        async def get_transaction(self, signature, **kwargs):
+            async with session_factory() as session:
+                await WalletRepository(session).remove_wallet(wallet)
+                await session.commit()
+            return await super().get_transaction(signature)
+
+    sink = FakeAlertSink()
+    tracker = _tracker(session_factory, rpc=RemovingRpc({signature: raw_tx}), sink=sink)
+    await tracker.handle_normalized_event(
+        _chain_event(signature=signature, subscription_key=wallet_subscription_key(wallet))
+    )
+    assert sink.sent == []

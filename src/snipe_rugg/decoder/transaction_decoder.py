@@ -27,7 +27,7 @@ class TransactionDecoder:
 
         account_keys = message.get("accountKeys") or []
         accounts = [self._pubkey(a) for a in account_keys]
-        signer = next((self._pubkey(a) for a in account_keys if self._is_signer(a)), None)
+        signer_accounts = [self._pubkey(a) for a in account_keys if self._is_signer(a)]
 
         top_level = message.get("instructions") or []
         inner: list[dict[str, Any]] = []
@@ -47,13 +47,15 @@ class TransactionDecoder:
             block_time=block_time,
             success=meta.get("err") is None,
             err=meta.get("err"),
-            signer=signer,
+            signer=signer_accounts[0] if signer_accounts else None,
+            signer_accounts=signer_accounts,
             programs=programs,
             accounts=accounts,
             instructions=list(top_level),
             inner_instructions=inner,
             sol_balance_changes=self._decode_sol_balances(accounts, meta),
             spl_balance_changes=self._decode_spl_balances(accounts, meta),
+            token_account_owners=self._token_account_owners(accounts, meta),
             log_messages=list(meta.get("logMessages") or []),
             fee_lamports=meta.get("fee", 0),
             raw=raw,
@@ -68,6 +70,15 @@ class TransactionDecoder:
     @staticmethod
     def _is_signer(account: Any) -> bool:
         return bool(account.get("signer")) if isinstance(account, dict) else False
+
+    @staticmethod
+    def _token_account_owners(accounts: list[str], meta: dict[str, Any]) -> dict[str, str]:
+        owners: dict[str, str] = {}
+        for balance in (*(meta.get("preTokenBalances") or []), *(meta.get("postTokenBalances") or [])):
+            index, owner = balance["accountIndex"], balance.get("owner")
+            if owner and index < len(accounts):
+                owners[accounts[index]] = owner
+        return owners
 
     @staticmethod
     def _decode_sol_balances(accounts: list[str], meta: dict[str, Any]) -> list[SolBalanceChange]:

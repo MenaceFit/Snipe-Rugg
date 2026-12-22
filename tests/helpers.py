@@ -57,6 +57,12 @@ def load_fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES_DIR / name).read_text())
 
 
+def load_mainnet(name: str) -> Any:
+    """A real mainnet transaction (or log sample) captured in December 2026.
+    Hand-written fixtures only contain the shapes their author thought of."""
+    return json.loads((FIXTURES_DIR / "mainnet" / f"{name}.json").read_text())
+
+
 def raw_message_from_fixture(name: str, *, provider: str = "solana_ws", subscription_key: str = "test") -> RawStreamMessage:
     envelope = load_fixture(name)
     result = envelope["params"]["result"]
