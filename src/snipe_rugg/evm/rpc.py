@@ -22,7 +22,7 @@ import logging
 import math
 import random
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
@@ -44,6 +44,9 @@ MULTICALL_CHUNK = 150
 MIN_RATE = 0.5
 SECOND_CHANCE = 900.0
 """Seconds before a node that was unreachable or refused access is tried again."""
+_INTRODUCTIONS = 3
+_INTRODUCTION_SECONDS = 8.0
+"""Saying which chain it serves costs a node nothing: one that takes longer isn't worth waiting for."""
 _ERROR_LABELS = 40
 
 
@@ -242,20 +245,23 @@ class EvmRpc:
         *,
         chain_id: int | None = None,
         client: httpx.AsyncClient | None = None,
-        timeout: float = 20.0,
+        connect: Callable[[], httpx.AsyncClient] = httpx.AsyncClient,
         max_attempts: int = 8,
         initial_rate: float = 6.0,
         max_rate: float = 20.0,
     ) -> None:
+        """`client` is used as it is and never closed here. Without one, `connect`
+        makes one whenever it is needed."""
         if not urls:
             raise ValueError("EvmRpc needs at least one RPC URL")
         self._endpoints = [Endpoint(url, rate=initial_rate, max_rate=max_rate) for url in dict.fromkeys(urls)]
         self._chain_id = chain_id
-        self._client = client or httpx.AsyncClient(timeout=timeout)
-        self._owns_client = client is None
+        self._given = client
+        self._connect = connect
+        self._own: httpx.AsyncClient | None = None
         self._max_attempts = max_attempts
         self._ids = itertools.count(1)
-        self._verify_lock = asyncio.Lock()
+        self._introductions: dict[str, asyncio.Task[None]] = {}
         self._has_multicall: bool | None = None
         self.stats = RpcStats()
 
@@ -269,8 +275,15 @@ class EvmRpc:
         return max((e.max_span for e in self._endpoints if e.disabled_reason is None and e.open_logs), default=1)
 
     async def aclose(self) -> None:
-        if self._owns_client:
-            await self._client.aclose()
+        """Close the connections. What was learned about the nodes is kept, and the
+        next call opens new ones."""
+        unfinished = list(self._introductions.values())
+        for introduction in unfinished:
+            introduction.cancel()
+        await asyncio.gather(*unfinished, return_exceptions=True)
+        own, self._own = self._own, None
+        if own is not None:
+            await own.aclose()
 
     def describe_endpoints(self) -> str:
         """Why each endpoint can or can't be used, for error messages and /doctor."""
@@ -295,6 +308,7 @@ class EvmRpc:
         request: right chain, log queries without an address, old enough history.
         `span` is the number of blocks of logs wanted: a node accepting 100 times
         more blocks per call is worth waiting for."""
+        patient = True
         while True:
             now = self._now()
             usable = [
@@ -307,37 +321,47 @@ class EvmRpc:
             ]
             if not usable:
                 raise NoUsableEndpoint(f"no usable RPC endpoint ({self.describe_endpoints()})")
-            endpoint = min(usable, key=lambda e: e.finish_estimate(now, span))
-            if endpoint.verified or await self._verify(endpoint):
-                return endpoint
+            # The new ones are asked all at once: one that never answers must not hold the others up.
+            introductions = [self._introduce(e) for e in usable if not e.verified]
+            known = [e for e in usable if e.verified]
+            best = min(known, key=lambda e: e.finish_estimate(now, span)) if known else None
+            pause = best.ready_at(now) - now if best else None
+            if best and not (pause and introductions and patient):
+                return best
+            # Either nobody is known yet, or the best one is busy: another may be ready before it.
+            await asyncio.wait(introductions, timeout=pause, return_when=asyncio.FIRST_COMPLETED)
+            patient = False
 
-    async def _verify(self, endpoint: Endpoint) -> bool:
-        async with self._verify_lock:
-            if endpoint.verified:
-                return True
-            if endpoint.disabled_reason is not None:
-                return False
-            for attempt in range(3):
-                try:
+    def _introduce(self, endpoint: Endpoint) -> asyncio.Task[None]:
+        if endpoint.url not in self._introductions:
+            introduction = asyncio.create_task(self._verify(endpoint))
+            introduction.add_done_callback(lambda _: self._introductions.pop(endpoint.url, None))
+            self._introductions[endpoint.url] = introduction
+        return self._introductions[endpoint.url]
+
+    async def _verify(self, endpoint: Endpoint) -> None:
+        """Check that it serves the right chain; it ends up verified or disabled."""
+        for attempt in range(_INTRODUCTIONS):
+            try:
+                async with asyncio.timeout(_INTRODUCTION_SECONDS):
                     reported = int(await self._send(endpoint, "eth_chainId", []), 16)
-                except (_NodeError, httpx.HTTPError, ValueError, TypeError) as exc:
-                    endpoint.fail(self._now())
-                    if endpoint.disabled_reason is not None:
-                        return False  # it said no: asking twice more won't help
-                    if attempt == 2:
-                        endpoint.disable(f"unreachable ({type(exc).__name__})", self._now() + SECOND_CHANCE)
-                    continue
-                if self._chain_id is not None and reported != self._chain_id:
-                    endpoint.disable(f"serves chain {reported}, expected {self._chain_id}", math.inf)
-                    logger.warning(
-                        "rpc_wrong_chain",
-                        extra={"fields": {"host": endpoint.host, "expected": self._chain_id, "reported": reported}},
-                    )
-                    return False
-                endpoint.verified = True
-                endpoint.succeeded()
-                return True
-            return False
+            except (_NodeError, httpx.HTTPError, TimeoutError, ValueError, TypeError) as exc:
+                endpoint.fail(self._now())
+                if endpoint.disabled_reason is not None:
+                    return  # it said no: asking again won't help
+                if attempt == _INTRODUCTIONS - 1:
+                    endpoint.disable(f"unreachable ({type(exc).__name__})", self._now() + SECOND_CHANCE)
+                continue
+            if self._chain_id is not None and reported != self._chain_id:
+                endpoint.disable(f"serves chain {reported}, expected {self._chain_id}", math.inf)
+                logger.warning(
+                    "rpc_wrong_chain",
+                    extra={"fields": {"host": endpoint.host, "expected": self._chain_id, "reported": reported}},
+                )
+                return
+            endpoint.verified = True
+            endpoint.succeeded()
+            return
 
     # -- transport ----------------------------------------------------------
 
@@ -352,7 +376,10 @@ class EvmRpc:
             await asyncio.sleep(wait)
         endpoint.calls += 1
         self.stats.requests += 1
-        response = await self._client.post(
+        client = self._given or self._own
+        if client is None:
+            client = self._own = self._connect()
+        response = await client.post(
             endpoint.url, content=orjson.dumps(payload), headers={"Content-Type": "application/json"}
         )
         # Several providers put a normal JSON-RPC error in a 400/413 body, so the

@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import asyncio
 
-import httpx
-
 from snipe_rugg.chains.footprint import find_footprint
 from tests.evm_node import FakeNode, addr
 from tests.evm_web import FakeWeb
@@ -67,12 +65,5 @@ async def test_many_wallets_cost_few_requests() -> None:
     web = FakeWeb()
     node = FakeNode(chain_id=1)
     chain = web.add_chain("ink", node)
-    sent = []
-
-    async def count(request: httpx.Request) -> None:
-        sent.append(request)
-
-    network = web.network()
-    network.client.event_hooks["request"].append(count)
-    await find_footprint(network, [chain], [addr(i + 1) for i in range(100)])
-    assert len(sent) <= 14
+    await find_footprint(web.network(), [chain], [addr(i + 1) for i in range(100)])
+    assert web.requests <= 14

@@ -57,8 +57,8 @@ async def find_footprint(
         async with gate:
             calls = [(m, [w, "latest"]) for w in wallets for m in ("eth_getTransactionCount", "eth_getBalance")]
             try:
-                async with asyncio.timeout(seconds_per_chain):
-                    answers = await network.rpc(chain).batch(calls)
+                async with network.visit(chain) as rpc, asyncio.timeout(seconds_per_chain):
+                    answers = await rpc.batch(calls)
             except (EvmRpcError, TimeoutError):
                 answers = [None]
             if None in answers:

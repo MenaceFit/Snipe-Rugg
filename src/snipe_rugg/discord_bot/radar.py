@@ -6,7 +6,7 @@ from collections.abc import Awaitable
 import discord
 from discord import app_commands
 
-from snipe_rugg.discord_bot.replies import reply
+from snipe_rugg.discord_bot.replies import for_discord, reply
 from snipe_rugg.radar.answers import REFUSALS, Answers, explain
 
 
@@ -20,9 +20,9 @@ class RadarGroup(app_commands.Group):
         try:
             text = await answer
         except REFUSALS as exc:
-            await reply(interaction, _for_discord(explain(exc)))
+            await reply(interaction, for_discord(explain(exc)))
         else:
-            await reply(interaction, _for_discord(text), in_columns=True)
+            await reply(interaction, for_discord(text), in_columns=True)
 
     @app_commands.command(name="hot", description="Which small chains are moving right now (about a minute)")
     async def hot(self, interaction: discord.Interaction) -> None:
@@ -72,8 +72,3 @@ class RadarGroup(app_commands.Group):
     @app_commands.command(name="outcomes", description="What became of the tokens alerted so far")
     async def outcomes(self, interaction: discord.Interaction) -> None:
         await self._tell(interaction, self.answers.outcomes())
-
-
-def _for_discord(text: str) -> str:
-    """Hints are written for the terminal; commands have the same names here."""
-    return text.replace("snipe-rugg ", "/radar ").replace("--top 10", "top:10")

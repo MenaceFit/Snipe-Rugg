@@ -26,6 +26,11 @@ def split_message(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
     return [*parts, current] if current else parts
 
 
+def for_discord(text: str) -> str:
+    """Hints are written for the terminal; commands have the same names here."""
+    return text.replace("snipe-rugg ", "/radar ").replace("--top 10", "top:10")
+
+
 async def reply(
     interaction: discord.Interaction, text: str, *, file: discord.File | None = None, in_columns: bool = False
 ) -> None:

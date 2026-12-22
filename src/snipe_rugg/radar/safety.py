@@ -325,7 +325,8 @@ async def _check_liquidity(
     dollars = money.usd(deepest)
     if dollars is None:
         return Check("liquidity", Level.UNKNOWN, f"selling {deepest:.3g} {money.native_symbol} lowers its price by 10%")
-    detail = f"selling ${dollars:,.0f} lowers its price by 10%"
+    sale = f"${dollars:,.0f}" if dollars >= 1 else "less than $1"
+    detail = f"selling {sale} lowers its price by 10%"
     if dollars < _DEPTH_DANGER_USD:
         return Check("liquidity", Level.DANGER, detail)
     return Check("liquidity", Level.WARNING if dollars < _DEPTH_WARNING_USD else Level.OK, detail)

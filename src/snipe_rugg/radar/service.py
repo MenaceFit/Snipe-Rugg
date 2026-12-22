@@ -117,15 +117,15 @@ class Radar:
         return await rank_chains(self.network, chains, report=report)
 
     async def scan(self, chain: Chain, *, report: Callable[[str], None] = _quiet) -> Scan:
-        rpc = self.network.rpc(chain)
-        scan = await scan_chain(
-            rpc,
-            BlockClock(rpc),
-            self.settings,
-            native_symbol=chain.native_symbol,
-            past_hits=await self.store.past_hits(),
-            report=report,
-        )
+        async with self.network.visit(chain) as rpc:
+            scan = await scan_chain(
+                rpc,
+                BlockClock(rpc),
+                self.settings,
+                native_symbol=chain.native_symbol,
+                past_hits=await self.store.past_hits(),
+                report=report,
+            )
         await self.store.save_scan(chain, scan)
         return scan
 
@@ -133,10 +133,10 @@ class Radar:
         self, chain: Chain, *, hours: float = 36, count: int = 20, report: Callable[[str], None] = _quiet
     ) -> Validation:
         """Nothing is saved: what is scanned here is already old."""
-        rpc = self.network.rpc(chain)
-        return await validate(
-            rpc, BlockClock(rpc), self.settings, hours=hours, count=count, native_symbol=chain.native_symbol, report=report
-        )
+        async with self.network.visit(chain) as rpc:
+            return await validate(
+                rpc, BlockClock(rpc), self.settings, hours=hours, count=count, native_symbol=chain.native_symbol, report=report
+            )
 
     # -- wallets and tokens ---------------------------------------------------------------
 
@@ -145,11 +145,11 @@ class Radar:
 
     async def check(self, chain: Chain, token: str) -> Safety:
         address = clean_address(token)
-        rpc = self.network.rpc(chain)
-        market = ChainWatcher(chain, rpc, Desk())
-        await market.refresh_prices()
-        info = (await describe_tokens(rpc, [address]))[address]
-        return await check_token(rpc, market.clock, market.book, market.money, info)
+        async with self.network.visit(chain) as rpc:
+            market = ChainWatcher(chain, rpc, Desk())
+            await market.refresh_prices()
+            info = (await describe_tokens(rpc, [address]))[address]
+            return await check_token(rpc, market.clock, market.book, market.money, info)
 
     def watch(
         self,

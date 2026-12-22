@@ -59,8 +59,8 @@ async def _is_alive(radar: Radar, chain_id: int) -> bool:
     chain = radar.registry.get(chain_id)
     assert chain is not None
     try:
-        async with asyncio.timeout(_PATIENCE):
-            return await radar.network.rpc(chain).block_number() > 0
+        async with radar.network.visit(chain) as rpc, asyncio.timeout(_PATIENCE):
+            return await rpc.block_number() > 0
     except (EvmRpcError, TimeoutError):
         return False
 

@@ -81,6 +81,8 @@ class Hunt:
     book: PoolBook
     tokens_seen: int = 0
     new_tokens: int = 0
+    births_known: bool = True
+    """False when no node remembers what existed as the period began: new tokens are guesses."""
     runners: list[Runner] = field(default_factory=list)
     rejected: dict[str, str] = field(default_factory=dict)
     """Tokens whose price took off but that aren't real runners, and why."""
@@ -126,7 +128,8 @@ async def hunt_runners(
     settings = settings or RadarSettings()
     hunt, candidates = await survey(rpc, clock, settings, until=until, native_symbol=native_symbol, report=report)
     candidates = candidates[: settings.max_candidates]
-    report(f"{hunt.tokens_seen} tokens, {hunt.new_tokens} of them new; reading {len(candidates)} in full")
+    novelty = "new" if hunt.births_known else "maybe new"
+    report(f"{hunt.tokens_seen} tokens, {hunt.new_tokens} of them {novelty}; reading {len(candidates)} in full")
     gate = asyncio.Semaphore(4)
 
     async def investigate(candidate: Candidate) -> Runner | None:
@@ -165,33 +168,43 @@ async def survey(
     hunt = Hunt(tape, money, book)
 
     report(f"{len(book.pools)} pools; looking for tokens that took off")
-    return hunt, await _candidates(rpc, hunt)
+    return hunt, await _candidates(rpc, hunt, settings)
 
 
 # -- which tokens deserve a closer look ------------------------------------------------
 
 
-async def _candidates(rpc: EvmRpc, hunt: Hunt) -> list[Candidate]:
+async def _candidates(rpc: EvmRpc, hunt: Hunt, settings: RadarSettings) -> list[Candidate]:
     seen = _swaps_per_token(hunt)
     tokens = [t for t, swaps in seen.items() if swaps >= _MIN_SWAPS_SEEN and t in hunt.money.series and not hunt.money.is_money(t)]
     hunt.tokens_seen = len(tokens)
     infos = await describe_tokens(rpc, tokens)
     paths = {t: _path(hunt, t) for t in tokens}
-    is_new = await _newcomers(rpc, hunt.tape, {t: paths[t][0][0] for t in tokens})
+    is_new = await _newcomers(rpc, hunt, {t: paths[t][0][0] for t in tokens})
     candidates = [Candidate(infos[t], paths[t], is_new[t]) for t in tokens]
     new = [c for c in candidates if c.is_new]
     hunt.new_tokens = len(new)
 
-    # A new token already high in its first sample only shows its climb in its own
-    # first trades. On one chain most launches start from about the same valuation,
-    # so being worth many times the usual is what makes such a token worth reading.
-    usual = statistics.quantiles([_value(c.info, c.path[0][1]) for c in new], n=4)[0] if len(new) > 3 else 0.0
-
+    usual = _usual_launch(hunt, new, settings)
     for c in candidates:
-        above_usual = _value(c.info, c.peak[1]) / usual if c.is_new and usual > 0 else 1.0
+        above_usual = _value(c.info, c.peak[1]) / usual if c.is_new and usual else 1.0
         c.promise = max(c.multiple, above_usual)
     promising = [c for c in candidates if c.is_new or c.multiple >= _RISING_ON_TAPE]
-    return sorted(promising, key=lambda c: (c.multiple >= _RISING_ON_TAPE, c.promise), reverse=True)
+    return sorted(
+        promising, key=lambda c: (c.multiple >= _RISING_ON_TAPE, c.promise, hunt.money.support(c.info.address)), reverse=True
+    )
+
+
+def _usual_launch(hunt: Hunt, new: Sequence[Candidate], settings: RadarSettings) -> float | None:
+    """A new token already high in its first sample only shows its climb in its own
+    first trades. On one chain most launches start from about the same valuation,
+    so being worth many times the usual is what makes such a token worth reading.
+    Tokens nobody really trades, or that may not be new, tell nothing about it."""
+    if not hunt.births_known:
+        return None
+    volumes = {c.info.address: hunt.money.usd(hunt.money.support(c.info.address)) for c in new}
+    traded = [c for c in new if (volume := volumes[c.info.address]) is None or volume >= settings.min_volume_usd]
+    return statistics.quantiles([_value(c.info, c.path[0][1]) for c in traded], n=4)[0] if len(traded) > 3 else None
 
 
 def _swaps_per_token(hunt: Hunt) -> Counter[str]:
@@ -215,11 +228,12 @@ def _value(token: TokenInfo, price: float) -> float:
     return token.supply * price / ONE_COIN
 
 
-async def _newcomers(rpc: EvmRpc, tape: Tape, first_seen: dict[str, int]) -> dict[str, bool]:
+async def _newcomers(rpc: EvmRpc, hunt: Hunt, first_seen: dict[str, int]) -> dict[str, bool]:
     """Which tokens did not exist yet when the period began?"""
     try:
-        existed = await rpc.codes_at([(token, tape.start.number) for token in first_seen])
+        existed = await rpc.codes_at([(token, hunt.tape.start.number) for token in first_seen])
     except NoUsableEndpoint:
+        hunt.births_known = False
         # No node remembers that far back. Being absent from the first samples is
         # the best clue there is; the first transfer of those worth reading decides.
         return {token: index >= _SILENT_SAMPLES for token, index in first_seen.items()}

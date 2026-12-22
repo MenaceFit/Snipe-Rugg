@@ -37,7 +37,8 @@ class Heat:
     usd_per_day: float | None
     """Traded on tokens other than the chain's coins and dollars. None: no dollar price there."""
     tokens: int
-    new_tokens: int
+    new_tokens: int | None
+    """None: no node there remembers far enough to tell."""
     movers: list[tuple[TokenInfo, float]] = field(default_factory=list)
     """Tokens that seem to have taken off, with their estimated climb, biggest first."""
 
@@ -66,9 +67,8 @@ async def rank_chains(
     async def look_at(chain: Chain) -> None:
         nonlocal done
         async with gate:
-            rpc = network.rpc(chain)
             try:
-                async with asyncio.timeout(seconds_per_chain):
+                async with network.visit(chain) as rpc, asyncio.timeout(seconds_per_chain):
                     hunt, candidates = await survey(rpc, BlockClock(rpc), settings, native_symbol=chain.native_symbol)
             except (EvmRpcError, TimeoutError) as exc:
                 logger.info("chain_unreadable", extra={"fields": {"chain": chain.key, "error": repr(exc)[:200]}})
@@ -85,17 +85,16 @@ async def rank_chains(
                 report(f"{done}/{len(chains)} chains looked at")
 
     await asyncio.gather(*(look_at(chain) for chain in chains))
-    ranking.heats.sort(key=lambda h: (len(h.movers), h.new_tokens, h.swaps_per_hour), reverse=True)
+    ranking.heats.sort(key=lambda h: (len(h.movers), h.new_tokens or 0, h.swaps_per_hour), reverse=True)
     return ranking
 
 
 def _measure(chain: Chain, hunt: Hunt, candidates: Sequence[Candidate], settings: RadarSettings) -> Heat:
     tape, money = hunt.tape, hunt.money
-    seen = max(tape.coverage, 1e-9)
 
     def volume(token: str) -> float | None:
         """Dollars traded over the period, extrapolated from the samples."""
-        return money.usd(sum(money.series[token].coins) / seen)
+        return money.usd(money.support(token))
 
     movers = []
     for candidate in candidates:
@@ -110,7 +109,7 @@ def _measure(chain: Chain, hunt: Hunt, candidates: Sequence[Candidate], settings
         momentum=_momentum(tape),
         usd_per_day=sum(known) / settings.lookback_days if known or money.usd_per_native else None,
         tokens=hunt.tokens_seen,
-        new_tokens=hunt.new_tokens,
+        new_tokens=hunt.new_tokens if hunt.births_known else None,
         movers=sorted(movers, key=lambda mover: mover[1], reverse=True),
     )
 

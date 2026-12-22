@@ -51,11 +51,13 @@ def test_a_table_is_aligned() -> None:
 def test_chains_worth_a_scan() -> None:
     heats = [
         Heat(MONAD, 24_000, 1.21, 12_000_000, 900, 140, [(_token("PUMP"), 40.0), (_token("see evil.xyz"), 12.0)]),
-        Heat(INK, 9_000, 0.5, None, 300, 12),
+        Heat(INK, 9_000, 0.5, None, 300, None),
     ]
     text = report.hot(Ranking(heats, silent=[INK], unreachable=[INK, MONAD]))
     lines = text.splitlines()
     assert any("monad" in line and "24,000" in line and "$12M" in line and "PUMP x40" in line for line in lines)
+    [ink] = [line for line in lines if " ink " in line]
+    assert ink.split()[-3:] == ["?", "?", "0"]  # neither the dollars nor the age of its tokens are known
     assert "evil.xyz" not in text
     assert "1 chain where nobody trades" in text
     assert "2 that did not answer" in text

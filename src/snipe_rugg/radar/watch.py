@@ -184,34 +184,35 @@ class Watch:
     async def _follow(self, post: _Post) -> None:
         settings, chain = self._settings, post.chain
         next_prices = 0.0
-        while True:
-            try:
-                if chain.chain_id not in self.ready:
-                    await self._recall(post)
-                    signals = await post.watcher.start(self._wallets)
-                    self.ready.add(chain.chain_id)
-                    self._report(f"{chain.name}: following {count(len(self._wallets), 'wallet')}")
-                    next_prices = time.monotonic() + settings.prices_every
-                    signals = await self._sum_up_the_past(post, signals)
-                else:
-                    signals = await post.watcher.poll(self._wallets)
-                for signal in signals:
-                    self._tasks.create_task(self._tell(post, signal))
-                if post.failures:
-                    self._report(f"{chain.name}: answering again")
-                post.failures = 0
-                if time.monotonic() > next_prices:
-                    next_prices = time.monotonic() + settings.prices_every
-                    self._tasks.create_task(self._refresh_prices(post))
-            except (EvmRpcError, TimeoutError) as exc:
-                if not post.failures:
-                    self._report(f"{chain.name}: no answer from its nodes, trying again regularly")
-                logger.info("chain_silent", extra={"fields": {"chain": chain.key, "error": str(exc)[:200]}})
-                post.failures += 1
-            except Exception:
-                logger.exception("chain_watch_failed", extra={"fields": {"chain": chain.key}})
-                post.failures += 1
-            await asyncio.sleep(min(settings.poll_seconds * 2 ** min(post.failures, 10), settings.longest_pause))
+        async with self._network.visit(chain):
+            while True:
+                try:
+                    if chain.chain_id not in self.ready:
+                        await self._recall(post)
+                        signals = await post.watcher.start(self._wallets)
+                        self.ready.add(chain.chain_id)
+                        self._report(f"{chain.name}: following {count(len(self._wallets), 'wallet')}")
+                        next_prices = time.monotonic() + settings.prices_every
+                        signals = await self._sum_up_the_past(post, signals)
+                    else:
+                        signals = await post.watcher.poll(self._wallets)
+                    for signal in signals:
+                        self._tasks.create_task(self._tell(post, signal))
+                    if post.failures:
+                        self._report(f"{chain.name}: answering again")
+                    post.failures = 0
+                    if time.monotonic() > next_prices:
+                        next_prices = time.monotonic() + settings.prices_every
+                        self._tasks.create_task(self._refresh_prices(post))
+                except (EvmRpcError, TimeoutError) as exc:
+                    if not post.failures:
+                        self._report(f"{chain.name}: no answer from its nodes, trying again regularly")
+                    logger.info("chain_silent", extra={"fields": {"chain": chain.key, "error": str(exc)[:200]}})
+                    post.failures += 1
+                except Exception:
+                    logger.exception("chain_watch_failed", extra={"fields": {"chain": chain.key}})
+                    post.failures += 1
+                await asyncio.sleep(min(settings.poll_seconds * 2 ** min(post.failures, 10), settings.longest_pause))
 
     async def _refresh_prices(self, post: _Post) -> None:
         post.watcher.desk.forget_before(int(self._now() - self._settings.remember_hours * HOUR))
@@ -333,14 +334,14 @@ class Watch:
         chain = self._registry.get(chain_id)
         if chain is None:
             return
-        rpc = self._network.rpc(chain)
-        clock = BlockClock(rpc)
-        for record in records:
-            if record.follow_up is not None:
-                measured = await self._attempt("outcome", measure(rpc, clock, record.follow_up), seconds=60)
-                if measured is None:
-                    return  # the chain isn't answering: later
-                await self._store.update_alert(replace(record, follow_up=measured))
+        async with self._network.visit(chain) as rpc:
+            clock = BlockClock(rpc)
+            for record in records:
+                if record.follow_up is not None:
+                    measured = await self._attempt("outcome", measure(rpc, clock, record.follow_up), seconds=60)
+                    if measured is None:
+                        return  # the chain isn't answering: later
+                    await self._store.update_alert(replace(record, follow_up=measured))
 
     # -- helpers ------------------------------------------------------------------------------
 

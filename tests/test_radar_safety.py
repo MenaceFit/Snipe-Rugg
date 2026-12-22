@@ -194,6 +194,18 @@ async def test_a_market_too_small_to_get_out_of() -> None:
     assert level is Level.DANGER
 
 
+async def test_next_to_no_liquidity_is_not_told_as_zero_dollars() -> None:
+    """Seen live: "selling $0 lowers its price by 10%"."""
+    dust = Coin()
+    dust.market.liquidity[dust.pool] = 10**18
+    for i in range(6):
+        dust.market.buy(addr(0x77 + i), dust.pool, dust.token, amount=0.01 / LAUNCH, spend=0.1, block=LAST - 60 + i)
+    level, detail = _of(await dust.check(), "liquidity")
+    assert level is Level.DANGER
+    assert "$0" not in detail
+    assert "less than $1" in detail
+
+
 async def test_liquidity_of_an_old_style_pool_burnt_or_not() -> None:
     burnt, kept = Coin(kind="v2"), Coin(kind="v2")
     burnt.market.shares[burnt.pool] = {DEAD_ADDRESS: 99, OWNER: 1}

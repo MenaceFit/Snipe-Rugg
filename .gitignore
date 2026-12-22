@@ -14,3 +14,9 @@ dist/
 build/
 *.log
 .DS_Store
+
+# What the program writes in the folder it runs in
+*.db
+*.db-shm
+*.db-wal
+snipe_rugg_chains.json

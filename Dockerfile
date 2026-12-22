@@ -5,13 +5,16 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
-
 COPY pyproject.toml README.md ./
 COPY src ./src
+RUN pip install .
 
-RUN pip install --upgrade pip && pip install .
+# What the radar finds is kept in /data: mount a volume there.
+RUN useradd --create-home radar && mkdir /data && chown radar /data
+USER radar
+WORKDIR /data
+VOLUME /data
 
-# bot_main is the real deployment (all 8 phases wired together; requires
-# DISCORD_TOKEN and DISCORD_ALERT_CHANNEL_ID - see .env.example). main.py's
-# Phase-1-only demo is for local `--wallet <address>` runs, not this image.
-CMD ["python", "-m", "snipe_rugg.bot_main"]
+# The Discord bot, which includes the radar (needs DISCORD_TOKEN and DISCORD_ALERT_CHANNEL_ID).
+# Without a bot: docker run ... snipe-rugg run
+CMD ["snipe-rugg", "bot"]

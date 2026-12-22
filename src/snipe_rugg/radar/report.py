@@ -66,7 +66,7 @@ def hot(ranking: Ranking, *, limit: int = 15) -> str:
         movers = ", ".join(f"{_symbol(info.symbol)} {multiple(climb)}" for info, climb in heat.movers[:3])
         rows.append((
             number, heat.chain.key, f"{heat.swaps_per_hour:,.0f}", multiple(heat.momentum), dollars(heat.usd_per_day),
-            heat.new_tokens, len(heat.movers), movers,
+            "?" if heat.new_tokens is None else heat.new_tokens, len(heat.movers), movers,
         ))
     headers = ["#", "chain", "swaps/h", "trend", "per day", "new tokens", "taking off", "for example"]
     notes = [f"{count(len(ranking.heats), 'chain')} with trading"]

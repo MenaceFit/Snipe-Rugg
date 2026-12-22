@@ -1,6 +1,7 @@
 """What the bot posts in its channel."""
 from __future__ import annotations
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import discord
@@ -38,6 +39,13 @@ async def test_a_radar_alert_is_one_embed() -> None:
     [embed] = channel.sent
     assert embed.title == ALERT.title
     assert embed.description == "One.\nTwo.\n[Chart](https://c.test/a)"
+
+
+async def test_hints_name_the_commands_of_discord() -> None:
+    channel = Channel()
+    await _sink(channel).send_alert(replace(ALERT, text="To see what runs there: snipe-rugg scan ink"))
+    [embed] = channel.sent
+    assert embed.description.startswith("To see what runs there: /radar scan ink\n")
 
 
 @pytest.mark.parametrize("channel", [None, Channel(refuses=True)])

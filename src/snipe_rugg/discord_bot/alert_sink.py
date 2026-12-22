@@ -5,6 +5,7 @@ real discord.py client."""
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 import discord
 
@@ -20,6 +21,7 @@ from snipe_rugg.core.events import LatencyTrace
 from snipe_rugg.db.models import Token, TrackedWallet
 from snipe_rugg.decoder.models import NormalizedTrade
 from snipe_rugg.dev.models import DevRiskAssessment
+from snipe_rugg.discord_bot.replies import for_discord
 from snipe_rugg.launchpad.models import LaunchEvent
 from snipe_rugg.radar.alerts import Alert
 from snipe_rugg.radar.webhook import embed_of
@@ -59,7 +61,7 @@ class DiscordAlertSink:
 
     async def send_alert(self, alert: Alert) -> None:
         """What the radar has to tell, from any EVM chain."""
-        await self._send_embed(discord.Embed.from_dict(embed_of(alert)))
+        await self._send_embed(discord.Embed.from_dict(embed_of(replace(alert, text=for_discord(alert.text)))))
 
     async def _send_embed(self, embed: discord.Embed) -> str | None:
         channel = self._client.get_channel(self._channel_id)
