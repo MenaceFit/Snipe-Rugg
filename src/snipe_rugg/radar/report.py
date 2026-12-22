@@ -315,7 +315,8 @@ def validation(chain: Chain, result: Validation) -> str:
     lines += _verdict(result.luck, results["chosen"].tokens)
     if result.unmeasured:
         lines.append(f"{count(result.unmeasured, 'purchase')} could not be followed, too recent or in a pool nobody else used.")
-    return "\n".join([*lines, "Fees and slippage are not included; one period says little about the next."])
+    return "\n".join([*lines, "The top is only theirs who sold there: compare with the price after 24 h. Fees and slippage are not",
+        "included, and one period says little about the next."])
 
 
 def _verdict(luck: float | None, tokens: int) -> list[str]:
@@ -326,7 +327,7 @@ def _verdict(luck: float | None, tokens: int) -> list[str]:
     convincing = luck <= _CONVINCING
     verdict = "unlikely to be luck" if convincing else "it proves nothing"
     reserve = f", {'but' if convincing else 'and'} {few}" if tokens < _MANY_TOKENS else ""
-    return [f"As many people drawn at random do as well {often} of the time: {verdict}{reserve}."]
+    return [f"As many people drawn at random find tokens that climb as high {often} of the time: {verdict}{reserve}."]
 
 
 def _in_short(r: Results) -> str:

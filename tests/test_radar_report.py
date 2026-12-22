@@ -226,7 +226,8 @@ async def test_whether_following_works() -> None:
         assert part in chosen
     for part in ("40", "x0.30", "x1.2", "0%"):
         assert part in others
-    assert "2% of the time" in text
+    assert "find tokens that climb as high 2% of the time" in text  # not that they earn as much
+    assert "The top is only theirs who sold there" in text
     assert "unlikely to be luck" in text
     assert "proves nothing" in report.validation(INK, replace(result, luck=0.4))
     assert "bought nothing" in report.validation(INK, replace(result, chosen=Group([SHARP]), luck=None))

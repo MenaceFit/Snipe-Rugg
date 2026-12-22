@@ -1,11 +1,65 @@
 # Architecture
 
-## Design principles
+Two engines share one database, one Discord bot and one rule: **only what the
+chain shows counts**, and what isn't known is said to be unknown.
+
+- The **radar** (`chains/`, `evm/`, `radar/`): any EVM chain, no API key. This is
+  what `snipe-rugg run` starts. Described first.
+- The **Solana engine** (everything else): a real-time stream of tracked wallets,
+  launches and creators, only started by `snipe-rugg bot`.
+
+## The radar
+
+```
+chains/registry ─▶ hot ─▶ scan ─▶ store ─▶ watch ─▶ alerts ─▶ terminal, webhook, bot
+                          │                  └─▶ outcomes
+                          └─▶ validate
+```
+
+| Module | Role |
+|---|---|
+| `chains/registry.py`, `data/chains.json` | 212 chains and their free nodes, found by `chains/discovery.py` |
+| `chains/network.py` | one RPC client per chain, each with its own connections, closed after a visit |
+| `evm/rpc.py` | many unreliable free nodes made into one: pacing, ranges, failures, chain id checked |
+| `radar/tape.py` | about a hundred short samples of every swap of a chain over the period |
+| `radar/pools.py`, `money.py` | which tokens a pool holds; what a token is worth, as far as real trading supports it |
+| `radar/runners.py`, `early.py` | tokens that took off, then every early trade of each |
+| `radar/liquidity.py` | whether the money left a pool |
+| `radar/trades.py`, `score.py` | whole record of each early buyer, and its grade |
+| `radar/clusters.py` | wallets that are one person: shared funds, same seconds, same tastes |
+| `radar/watch.py`, `watcher.py`, `desk.py` | live purchases, grouped into alerts |
+| `radar/safety.py` | known traps of a token |
+| `radar/outcomes.py`, `validate.py` | what alerts were worth |
+| `radar/answers.py`, `report.py` | one text per question, for the terminal and Discord |
+
+Decisions worth knowing before changing them:
+
+- **Sampling.** Asking for every swap of a busy chain is impossible on free nodes.
+  Samples find candidates; only those are read in full.
+- **A price needs trading behind it.** A quote token's value is only believed up to
+  what was traded in it. Otherwise one absurd pool makes a millionaire.
+- **Withdrawn liquidity.** Removing it leaves no trade, so the last price stays
+  flattering forever. The liquidity events after the last trade tell: under 10% left
+  around the current price, and no trade in another pool since, means worth nothing.
+  Such tokens aren't runners, count as lost, and mark whoever is repeatedly early on them.
+- **People, not wallets.** Five wallets or more sharing three runners, twenty times
+  more than chance explains, are one person. Without this one operator's swarm wins
+  any ranking.
+- **One token counts once** in results: ten purchases of one runner are one event.
+- **No look-ahead.** `validate` chooses with what was known at the cut, buys at the
+  price 30 s behind the wallet, and compares with other early buyers of the same
+  runners drawn at random. `_luck` is a permutation test over people.
+- **Newness.** Where no node remembers old state, "new" is a guess, and no climb is
+  deduced from it.
+
+## The Solana engine
+
+### Design principles
 
 1. **Stream, never poll.** The core loop is WebSocket subscriptions
    (`logsSubscribe` / `accountSubscribe` / `programSubscribe` / `slotSubscribe` /
    `signatureSubscribe`) reacting to server-pushed notifications. There is no
-   `while True: requests.get(...); sleep(1)` anywhere in this codebase, and there
+   `while True: requests.get(...); sleep(1)` anywhere in this engine (the radar does poll: free EVM nodes offer nothing else), and there
    shouldn't be — a polling loop on the hot path is a rejected design, not an
    oversight.
 2. **Measure latency, never claim it.** Every event carries a `LatencyTrace`
@@ -461,7 +515,7 @@ belongs in its own phase, not bundled quietly into this one.
   can ever submit a real transaction, and `bot_main.py` never constructs it
   — the running bot only ever uses `execution/paper.py`'s
   `PaperExecutionProvider` (via `StrategyEngine`'s default). There is no way
-  to reach live execution by running `python -m snipe_rugg.bot_main` as it
+  to reach live execution by running `snipe-rugg bot` as it
   exists in this repository today.
 - `LiveExecutionProvider` ships disabled by default
   (`LiveExecutionConfig.enabled = False`) and holds no signing material —

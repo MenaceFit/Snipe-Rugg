@@ -1,199 +1,115 @@
 # Snipe-Rugg
 
-A real-time Solana wallet intelligence engine: track wallets and dev/creator activity
-as it happens on-chain, detect buys/sells/launches with measured (not guessed) latency,
-alert to Discord, and — separately, paper-trading only by default — evaluate follow
-strategies against that activity.
+Trouve les **runners** (tokens qui se multiplient après leur lancement) sur les blockchains
+peu connues, repère **qui les achète tôt, plusieurs fois**, suit ces wallets en direct et
+prévient quand ils achètent.
 
-The system is built around a stream, not a poll loop:
+- 212 chaînes EVM connues d'avance (Robinhood Chain, Ink, Elysium, Monad, Abstract…), et
+  n'importe quelle autre à partir de l'adresse d'un de ses nœuds.
+- Aucune clé d'API, aucun compte, aucune configuration : tout est lu sur les nœuds publics.
+- Terminal, webhook Discord ou bot Discord complet. Solana est géré par le bot.
+- Le programme **observe seulement**. Il n'achète rien et ne demande jamais de clé privée.
 
-```
-Solana RPC WebSocket ┐
-Helius Enhanced WS   ┴─▶ Event Ingestion ─▶ Event Queue ─▶ Decoder ─▶ ... ─▶ Discord
-```
+## Installer
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full design and
-[`docs/ROADMAP.md`](docs/ROADMAP.md) for build order and current status.
-
-## Status: all 8 phases complete, plus a Phase 9 top-trader/insider feature
-
-- **Phase 1** — WebSocket connectivity to Solana (native + optional Helius),
-  reconnect/resubscribe, gap-recovery backfill, event normalization, dedup,
-  per-stage latency telemetry.
-- **Phase 2** — transaction decoding via balance deltas,
-  buy/sell/transfer/mint/burn/... classification, a SQLAlchemy-backed
-  wallet/watchlist store, and a Discord bot (`/wallet`, `/watchlist`) that
-  alerts on tracked-wallet activity with real measured latency.
-- **Phase 3** — Pump.fun / generic launch detection, auto-tracking a newly
-  launched token through to its graduation on PumpSwap ("🚨 DEV LAUNCH
-  DETECTED" / "🎓 GRADUATED").
-- **Phase 4** — network-wide Pump.fun launch discovery (`LaunchMonitor`),
-  auto-tracking unknown creators, dev/creator profiles built from real
-  launch/trade history, four repeated-behavior pattern detectors, and
-  "🚩 HIGH/MEDIUM-RISK PATTERN DETECTED" alerts that require corroborating
-  signals before reaching HIGH (`docs/ARCHITECTURE.md`: "Rug-risk signal
-  design").
-- **Phase 5** — wallet relationship graph (funded/transferred/created/
-  bought/sold edges from already-persisted rows), cross-wallet funder
-  correlation, `/wallet graph` posting a rendered PNG bubble map.
-- **Phase 6** — a paper strategy engine that follows a tracked wallet's own
-  real buys and exits on `CreatorExitRule` (the token's own creator
-  selling), reporting through `/strategy status|positions|pnl`
-  (`docs/ARCHITECTURE.md`: "Why entries don't snipe at launch").
-- **Phase 7** — a backtest engine (`/backtest run`) that replays this
-  deployment's own recorded history through the exact live strategy engine
-  in an isolated scratch database, with look-ahead structurally impossible
-  rather than just avoided (`docs/ARCHITECTURE.md`: "No look-ahead"), plus
-  win rate/PnL/drawdown metrics and strategy comparison.
-- **Phase 8** — the `ExecutionProvider` abstraction (Paper/Manual/Live).
-  `bot_main.py` only ever constructs `PaperExecutionProvider`; live
-  execution is disabled by default, holds no signing material (an
-  externally-injected `Signer` this repo ships zero implementations of),
-  and enforces hard limits before every submission
-  (`docs/ARCHITECTURE.md`: "Safety posture").
-- **Phase 9** — top-trader / possible-insider discovery (`/token trending`,
-  `/token traders <mint>`): DexScreener is used purely to discover which
-  Solana tokens are trending; all transaction analysis reuses this
-  project's own Solana decoder/classifier. For a given mint, backfills
-  recent trades from every wallet that traded it (not just previously
-  tracked ones), computes per-wallet average-cost-basis PnL/win-rate, and
-  correlates top traders' SOL funding sources against the token's creator
-  and each other for "POSSIBLE INSIDER" / "POSSIBLE SIDE WALLET" signals —
-  never a fraud verdict, same discipline as Phase 4's dev-risk patterns.
-  Solana-only and always a bounded recent window, never a genuine all-time
-  history (`docs/ARCHITECTURE.md`: "Top-trader / insider discovery").
-
-272 tests, ruff clean, mypy clean. Not validated against live mainnet or a
-live Discord connection from within a development sandbox — see each
-phase's section in `docs/ROADMAP.md` for exactly what that does and doesn't
-mean for what's been tested. The DexScreener client (Phase 9) additionally
-has not been validated against a live HTTP response at all — both
-`docs.dexscreener.com` and `api.dexscreener.com` are unreachable from this
-project's development sandbox; see `discovery/dexscreener.py`'s docstring.
-
-## Quickstart
+Il faut Python 3.12 ou plus récent.
 
 ```bash
-uv venv --python 3.12 .venv
-uv pip install -e ".[dev]" --python .venv/bin/python
-cp .env.example .env   # fill in SOLANA_RPC_WS / HELIUS_API_KEY / DISCORD_TOKEN as desired
-
-# Phase 1 demo: connects, subscribes, logs every normalized event (with
-# measured latency) to stdout as structured JSON. No Discord/DB needed.
-.venv/bin/python -m snipe_rugg.main --wallet <SOME_WALLET_ADDRESS>
-
-# The real bot: all 8 phases (streaming, tracking, dev monitor, graph,
-# strategy, backtest, execution) plus Phase 9 (trending/top-trader/insider
-# discovery) wired together, live on Discord. Needs DISCORD_TOKEN and
-# DISCORD_ALERT_CHANNEL_ID in .env.
-.venv/bin/python -m snipe_rugg.bot_main
-
-# Tests (no network required — WebSocket behavior is tested against a local
-# in-process mock server including real reconnect/resubscribe; the DB layer
-# runs against sqlite+aiosqlite; Discord command logic is tested as plain
-# async methods, independent of a live gateway connection)
-.venv/bin/pytest
+python -m venv .venv
+.venv/bin/pip install .          # Windows : .venv\Scripts\pip install .
+.venv/bin/snipe-rugg doctor      # Windows : .venv\Scripts\snipe-rugg doctor
 ```
 
-Or via Docker Compose (also brings up Postgres; a Redis container is included
-for `core/dedup.py`'s `RedisDeduplicator`, a multi-process alternative to the
-in-memory one `bot_main.py` actually uses today — not yet wired in, since
-this deployment is still single-process):
+`doctor` vérifie que la mémoire, les nœuds et Discord répondent.
+
+## Utiliser
+
+Le plus simple, tout automatique :
 
 ```bash
-docker compose up --build
+snipe-rugg run
 ```
 
-## Safety posture
+Il classe les chaînes qui bougent, analyse les plus chaudes, choisit les meilleurs wallets,
+les suit et recommence toutes les 8 heures. Pour recevoir les alertes sur Discord sans créer
+de bot, copie `.env.example` sous le nom `.env` et remplis `DISCORD_WEBHOOK_URL`.
 
-This project defaults to **observation and paper trading only**. `bot_main.py` never
-constructs anything but `PaperExecutionProvider` — there is no way to reach live
-execution by running this bot as it exists in this repository. `execution/live.py`'s
-`LiveExecutionProvider` ships disabled by default, holds no signing material (it
-depends on an externally-injected `Signer` this repo ships zero implementations of —
-see its own docstring for why that's permanent), and enforces hard limits (max trade
-size, trailing-24h realized-loss cap, max open positions) before every submission.
-`execution/manual.py` adds an explicit confirmation gate on top of any provider for
-manual-approval workflows. Private keys are never accepted through Discord and are
-never stored in `.env`, the database, or logs — not a policy, a structural fact about
-what code exists in this repository.
+Étape par étape :
 
-## Project layout
+| Commande | Ce qu'elle fait | Durée constatée |
+|---|---|---|
+| `snipe-rugg hot` | quelles petites chaînes bougent en ce moment | environ 2 min |
+| `snipe-rugg scan ink` | les runners des 3 derniers jours et leurs premiers acheteurs | 2 à 10 min |
+| `snipe-rugg wallets` / `runners` | ce qui a été trouvé, toutes chaînes confondues | immédiat |
+| `snipe-rugg wallet 0x…` | tout sur un wallet, et les chaînes qu'il utilise | quelques secondes |
+| `snipe-rugg follow --top 10` | suivre les meilleurs (ou `follow 0x… nom`) | immédiat |
+| `snipe-rugg watch` | annoncer en direct ce qu'ils achètent | en continu |
+| `snipe-rugg token ink 0x…` | chercher les pièges d'un token avant d'acheter | quelques secondes |
+| `snipe-rugg outcomes` | ce que sont devenus les tokens annoncés | immédiat |
+| `snipe-rugg validate ink` | aurait-il été rentable de suivre ces wallets ? | 5 à 15 min |
+| `snipe-rugg chains --refresh` | redécouvrir les chaînes et leurs nœuds | quelques minutes |
 
+Une chaîne trop récente pour la liste : `snipe-rugg scan https://adresse-de-son-noeud`.
+
+### Bot Discord
+
+Remplis `DISCORD_TOKEN` et `DISCORD_ALERT_CHANNEL_ID` dans `.env`, puis `snipe-rugg bot`.
+Il répond à `/radar` (les commandes ci-dessus) et, pour Solana, à `/wallet`, `/watchlist`,
+`/token trending`, `/token traders`, `/dev`, `/strategy` et `/backtest`.
+
+Avec Docker : `docker compose up --build`.
+
+## Lire les résultats
+
+- **score** (sur 100) : trouvailles répétées, sélectivité, taux de réussite réel, profit, et
+  ce qu'aurait gagné quelqu'un qui le copie avec 30 secondes de retard.
+- **+3 linked** : d'autres wallets très probablement tenus par la même personne. Ils comptent
+  pour une seule.
+- **POSSIBLE INSIDER**, **POSSIBLE SIDE WALLET** : des indices, jamais une preuve.
+- **HIGH-RISK REPEATED PATTERN** : souvent présent tôt sur des tokens dont la liquidité a
+  ensuite été retirée. Jamais suivi automatiquement.
+- **Left out, their liquidity was withdrawn** : ils ont monté, puis quelqu'un a vidé le pool.
+  Plus personne ne peut vendre : ce ne sont pas des trouvailles.
+- **No known trap found** ne veut pas dire « sûr ». Le programme ne dit jamais qu'un token l'est.
+
+## Est-ce que ça marche ?
+
+**Rien ne le prouve pour l'instant.** Le programme sait se tester à l'aveugle : il choisit les
+wallets avec ce qui était connu 36 heures plus tôt, puis regarde ce qu'auraient donné leurs achats
+au prix obtenu 30 secondes après eux, comparé à d'autres acheteurs précoces tirés au hasard.
+Mesures du 22 décembre 2026 :
+
+| Chaîne | Groupe | Tokens | Sommet médian | Prix médian après 24 h | Ont touché x2 | Liquidité retirée |
+|---|---|---|---|---|---|---|
+| Ink | choisis | 43 | x1,1 | x0,73 | 9 % | 5 % |
+| Ink | autres | 61 | x1,1 | x0,81 | 11 % | 5 % |
+| Robinhood | choisis | 4 | x11 | x0,05 | 75 % | 50 % |
+| Robinhood | autres | 76 | x1,5 | x0,57 | 42 % | 4 % |
+
+Sur Ink, aucun avantage. Sur Robinhood, les wallets choisis trouvent des tokens qui montent bien
+plus haut, mais qui finissent presque à zéro : tout dépend du moment de la vente, et quatre tokens
+sont trop peu pour conclure. Considère les alertes comme des pistes à vérifier, pas comme des ordres d'achat.
+
+Refais ce test toi-même avec `snipe-rugg validate <chaîne>` avant de risquer quoi que ce soit.
+
+## Limites connues
+
+- **BSC** ne peut pas être analysée gratuitement : aucun de ses nœuds publics testés n'accepte
+  les recherches nécessaires. Tu peux ajouter un nœud payant avec `scan https://…`.
+- Les nœuds gratuits limitent les demandes. Une dizaine de chaînes sur 206 ne répondent pas à
+  temps à un instant donné ; ce ne sont pas toujours les mêmes.
+- Les chaînes sont lues par échantillons : un runner très bref peut passer inaperçu.
+- Un virement direct en monnaie native (ETH…) ne laisse pas d'événement sur EVM : certains liens
+  entre wallets restent invisibles.
+- Le retrait de liquidité est détecté après coup. Il ne peut pas être prédit.
+- Frais et glissement de prix ne sont pas déduits des résultats.
+
+## Pour les développeurs
+
+```bash
+pip install -e ".[dev]"
+pytest -q && ruff check src tests && mypy src
 ```
-src/snipe_rugg/
-  config.py            # env-based settings
-  logging_setup.py      # structured JSON logging
-  core/
-    events.py           # RawStreamMessage, NormalizedChainEvent, LatencyTrace
-    normalize.py        # provider-specific payload -> NormalizedChainEvent
-    event_bus.py         # async pub/sub
-    topics.py             # EventBus topic names shared across modules
-    dedup.py             # signature-based dedup (in-memory + Redis)
-  providers/
-    base.py              # BlockchainProvider / StreamingProvider / TransactionProvider
-    solana_ws.py          # native Solana WS: subscribe + reconnect + resubscribe
-    helius_ws.py           # Helius Enhanced WS (same protocol, faster infra)
-    rpc_http.py            # JSON-RPC HTTP client (backfill, retries/backoff)
-    manager.py              # multi-provider fan-out / redundancy
-  ingestion/
-    pipeline.py              # ingestion layer + event queue
-    gap_recovery.py           # post-reconnect backfill
-  decoder/
-    transaction_decoder.py    # raw getTransaction(jsonParsed) -> DecodedTransaction
-    classifier.py              # DecodedTransaction + wallet -> BUY/SELL/TRANSFER/...
-    constants.py                # known program IDs/mints (labeling only)
-  launchpad/
-    detector.py                  # PumpFunLaunchDetector / GenericTokenCreationDetector
-    monitor.py                    # LaunchMonitor: network-wide Pump.fun launch firehose
-  dev/
-    profile.py                   # build_profile(): tokens/trades rows -> DevProfile (pure)
-    patterns.py                   # assess_dev(): DevProfile -> DevRiskAssessment
-    service.py                    # DevMonitorService: DB-backed refresh/persist
-    alerts.py                     # refresh_and_maybe_alert(): shared escalation gate
-  graph/
-    builder.py                   # build_wallet_graph(): persisted rows -> networkx MultiDiGraph
-    analysis.py                   # funders_of / shares_a_funder_with / funder_clusters
-    service.py                    # GraphService: DB-backed one-hop funder expansion
-    render.py                     # render_bubble_map(): graph -> PNG bytes
-  strategy/
-    rules.py                     # should_enter(): dev-risk gate over a DevRiskAssessment
-    engine.py                     # StrategyEngine: TOPIC_NEW_TRADE -> paper entries/exits
-  backtest/
-    replay.py                    # ReplayEngine: chronological, isolated-DB replay
-    source.py                     # load_events(): live DB history -> ReplayEvent feed
-    metrics.py                    # win rate / PnL / drawdown / hold time
-    service.py                    # BacktestService: scratch-DB provisioning, run()/compare()
-  execution/
-    base.py                      # ExecutionProvider Protocol
-    paper.py                      # PaperExecutionProvider - the only one bot_main.py builds
-    manual.py                     # ManualExecutionProvider - confirmation gate, no UI wired
-    live.py                       # LiveExecutionProvider - disabled by default, no key ever
-  discovery/
-    dexscreener.py               # DexScreenerClient: public search/tokens endpoints (no API key)
-    trending.py                   # find_trending_solana_pairs(): search + sort by 24h volume
-  traders/
-    backfill.py                  # backfill_mint_trades / backfill_wallet_funders (bounded window)
-    stats.py                      # compute_trader_stats(): average-cost-basis PnL/win-rate
-    insiders.py                   # detect_insider_signals(): funder-correlation, hedged language
-    service.py                    # TraderAnalysisService: backfill + stats + creator + signals
-  db/
-    base.py                     # async engine/session
-    types.py                     # ExactNumeric: exact Decimal storage on SQLite too
-    models.py                    # tracked_wallets, wallet_groups, token_trades, tokens, paper_positions, ...
-    repository.py                 # the only thing that touches a session directly
-  tracking/
-    wallet_tracker.py             # event -> decode -> classify -> persist -> alert -> launch detect
-    token_tracker.py               # watches launched mints for graduation to PumpSwap
-  alerts/
-    sink.py                       # the AlertSink Protocol (business logic <-> discord.py seam)
-    embeds.py                     # Discord embed builders (trade/activity/launch/graduation/dev-risk)
-  discord_bot/
-    services.py                   # /wallet, /watchlist, /dev, /wallet graph, /strategy, /backtest, /token logic (no discord.py)
-    bot.py                         # app_commands wiring
-    alert_sink.py                  # the concrete AlertSink that posts to a channel
-  main.py                         # Phase 1 demo entrypoint
-  bot_main.py                      # full Phase 1-9 composition root
-tests/                        # pytest + pytest-asyncio, incl. a real mock WS server
-docs/                          # architecture, roadmap, provider matrix
-```
+
+Les tests n'utilisent pas Internet. Voir [l'architecture](docs/ARCHITECTURE.md),
+[l'historique](docs/ROADMAP.md) et [les sources de données](docs/API_MATRIX.md).

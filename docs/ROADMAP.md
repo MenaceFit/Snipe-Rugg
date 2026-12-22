@@ -435,3 +435,24 @@ constraint as every prior phase). Additionally, and unlike every other
 external integration in this codebase, `discovery/dexscreener.py` has not
 been smoke-tested against a real HTTP response at all — see
 `API_MATRIX.md`'s DEX Screener row before relying on it in production.
+
+## Phase 10 — Runners and wallets on any EVM chain (1.0) — **done**
+
+The radar described in `ARCHITECTURE.md`, its command line (`snipe-rugg`), and
+`/radar` in the bot. SQLite by default, PostgreSQL if asked for, no Redis.
+
+The Solana engine was also checked against real mainnet transactions for the first
+time, which earlier phases said had not been done. Fixed as a result:
+
+- most real trades of tracked wallets failed to be saved (13 of 19 in a sample);
+- a wallet's trade was dropped when the launch feed had seen it first;
+- gap recovery after a reconnection recovered nothing;
+- version-1 transactions were refused by the node (6 of 25 in a sample);
+- most real swaps were not recognised as purchases or sales (16 of 19);
+- a graduation was announced as a new launch; one purchase could alert four times;
+- `/token trending` returned fake "SOL" tokens; it now ranks promoted tokens by the
+  volume of the last hour;
+- HTTP addresses containing an API key were written to the logs.
+
+Known gaps: the bot was never run against a real Discord server from here, the Docker
+image was never built here, and win rates on Solana are per token only.
