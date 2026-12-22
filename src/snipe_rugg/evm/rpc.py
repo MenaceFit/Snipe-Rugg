@@ -51,12 +51,17 @@ class NoUsableEndpoint(EvmRpcError):
     """No configured endpoint for this chain can serve the request."""
 
 
+class FilterTooLarge(EvmRpcError):
+    """The node accepts fewer addresses or topics per log query than were given."""
+
+
 class ErrorKind(StrEnum):
     RATE_LIMIT = "rate_limit"
     LOG_RANGE = "log_range"
     LOG_RESULTS = "log_results"
     NEEDS_ADDRESS = "needs_address"
     NO_HISTORY = "no_history"
+    FILTER_SIZE = "filter_size"
     BATCH_SIZE = "batch_size"
     OTHER = "other"
 
@@ -72,6 +77,10 @@ _RATE = re.compile(
     re.IGNORECASE,
 )
 _BATCH = re.compile(r"batch", re.IGNORECASE)
+_FILTER = re.compile(
+    r"too many (?:topics|addresses)|topics (?:can contain|per)|parameter 'topics'|condition expanded|addresses.{0,30}(?:limit|max|exceed)",
+    re.IGNORECASE,
+)
 _RESULTS = re.compile(
     r"more than [\d,]+ (?:results|logs)|(?:logs|results) matched|response size|too many (?:results|logs)"
     r"|(?:logs|results).{0,30}exceed|result set|time[d]? ?out|response (?:is )?too large",
@@ -93,6 +102,8 @@ def classify_error(code: Any, message: str) -> ErrorKind:
         return ErrorKind.RATE_LIMIT
     if _BATCH.search(message):
         return ErrorKind.BATCH_SIZE
+    if _FILTER.search(message):
+        return ErrorKind.FILTER_SIZE
     if _RESULTS.search(message):
         return ErrorKind.LOG_RESULTS
     if _RANGE.search(message):
@@ -599,6 +610,8 @@ class EvmRpc:
             except (_NodeError, httpx.HTTPError) as exc:
                 last = exc
                 kind = exc.kind if isinstance(exc, _NodeError) else ErrorKind.OTHER
+                if kind is ErrorKind.FILTER_SIZE:
+                    raise FilterTooLarge(str(exc)) from exc
                 if kind is ErrorKind.LOG_RANGE and span > 1:
                     endpoint.learn_span(span, stated_limit(str(exc), span))
                     continue

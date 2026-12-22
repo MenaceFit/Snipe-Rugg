@@ -87,9 +87,11 @@ class FakeMarket:
         buying: bool,
         sender: str | None = None,
         split: dict[str, float] | None = None,
+        tx: str | None = None,
     ) -> str:
-        """`split`: who really receives the tokens, as shares of `amount`."""
-        tx = tx_hash(next(self._transactions))
+        """`split`: who really receives the tokens, as shares of `amount`.
+        `tx`: another leg of a transaction already made."""
+        tx = tx or tx_hash(next(self._transactions))
         token0, token1, kind = self.pools[pool]
         quote = token1 if token0 == token else token0
         holder = POOL_MANAGER if kind == "v4" else pool

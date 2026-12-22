@@ -43,6 +43,11 @@ class PriceSeries:
 
     times: list[int]
     prices: list[float]
+    coins: list[float] = field(default_factory=list)
+    """Traded in each of those samples, all pools together, in native coins."""
+
+    def traded_since(self, timestamp: int) -> float:
+        return sum(coins for time, coins in zip(self.times, self.coins, strict=False) if time >= timestamp)
 
     @property
     def swing(self) -> float:
@@ -164,15 +169,23 @@ def _price_series(
     if not total:
         return None
     best: dict[int, tuple[float, float]] = {}  # window -> (coins traded, price)
+    traded: dict[int, float] = defaultdict(float)
     for pool_id, windows in seen.items():
         if volumes[pool_id] < _MARGINAL_POOL * total:
             continue
         for index, points in windows.items():
             coins = sum(weight for _, weight in points)
+            traded[index] += coins
             if coins > best.get(index, (0.0, 0.0))[0]:
                 best[index] = (coins, _weighted_median(points))
     order = sorted(best)
-    return PriceSeries([tape.windows[i].timestamp for i in order], [best[i][1] for i in order]) if order else None
+    if not order:
+        return None
+    return PriceSeries(
+        times=[tape.windows[i].timestamp for i in order],
+        prices=[best[i][1] for i in order],
+        coins=[traded[i] for i in order],
+    )
 
 
 def _priced(swap: Swap, is_first: bool, quote_price: float) -> tuple[float, float]:

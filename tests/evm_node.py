@@ -41,6 +41,7 @@ class FakeNode:
         needs_address: bool = False,
         state_floor: int = 0,
         calls_per_second: float | None = None,
+        max_topics: int | None = None,
     ) -> None:
         self.chain_id = chain_id
         self.head = head
@@ -64,6 +65,7 @@ class FakeNode:
         self.call_handler: Callable[[dict[str, Any]], str | None] = lambda request: None
         self.requests: list[tuple[str, list[Any]]] = []
         self.throttle_next = 0  # answer 429 to this many upcoming HTTP requests
+        self.max_topics = max_topics
         self.calls_per_second = calls_per_second  # counted call by call, even inside a batch
         self._allowance = (calls_per_second or 0) / 5
         self._last_refill = time.monotonic()
@@ -207,6 +209,9 @@ class FakeNode:
         span = hi - lo + 1
         if self.needs_address and "address" not in query:
             raise _Refusal(-32701, "Please specify an address in your request or, to remove restrictions, order a dedicated full node")
+        widest = max((len(t) for t in query.get("topics") or [] if isinstance(t, list)), default=0)
+        if self.max_topics is not None and widest > self.max_topics:
+            raise _Refusal(-32000, f"too many topics in filter ({widest}), the limit is {self.max_topics}")
         if lo <= self.history_floor:
             raise _Refusal(-32000, "Archive requests require a personal token.")
         if self.max_span is not None and span > self.max_span:
