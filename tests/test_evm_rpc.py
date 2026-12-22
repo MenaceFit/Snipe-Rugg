@@ -54,6 +54,12 @@ def _no_real_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
         (-32005, "query returned more than 10000 results", ErrorKind.LOG_RESULTS),
         (-32701, "Please specify an address in your request or, to remove restrictions, order a dedicated full node", ErrorKind.NEEDS_ADDRESS),
         (-32000, "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode", ErrorKind.NO_HISTORY),
+        (-32601, "public endpoint only serves recent blocks (last 1024). Register for more", ErrorKind.NO_HISTORY),
+        (-32000, "couldn't fetch balance. Node state is pruned", ErrorKind.NO_HISTORY),
+        (-32000, "missing trie Node 8ba38c9bc73845ab73e411b36f322026", ErrorKind.NO_HISTORY),
+        (27, "Unknown state. First available state is 45769005", ErrorKind.NO_HISTORY),
+        (-32002, "No state available for block 41192836 (0x322c32d0f60c0af3)", ErrorKind.NO_HISTORY),
+        (-32603, "insufficient changesets to revert to block #145052432. Available changeset range:", ErrorKind.NO_HISTORY),
         (429, "Too Many Requests", ErrorKind.RATE_LIMIT),
         (-32011, "request limit reached", ErrorKind.RATE_LIMIT),
         (-32007, "25/second request limit reached", ErrorKind.RATE_LIMIT),
@@ -132,6 +138,43 @@ async def test_a_wide_node_is_used_at_its_full_width() -> None:
     node = FakeNode(head=1_000_000, max_span=30_000, span_message=message)
     await _rpc(node).get_logs(from_block=1, to_block=900_000)
     assert node.count("eth_getLogs") <= 900_000 / 30_000 + 3
+
+
+async def test_wide_ranges_go_to_the_endpoint_that_needs_fewest_calls() -> None:
+    narrow, wide = FakeNode(max_span=100), FakeNode(max_span=50_000)
+    rpc = _rpc(narrow, wide)
+    for endpoint, span in zip(rpc.endpoints, (100, 50_000), strict=True):
+        endpoint.max_span, endpoint.span_settled = span, True
+        endpoint.rate = endpoint.max_rate = 10
+    await rpc.get_logs(from_block=1, to_block=90_000)
+    assert narrow.count("eth_getLogs") == 0
+    assert wide.count("eth_getLogs") == 2
+
+
+async def test_code_is_read_as_it_was_at_an_old_block() -> None:
+    node = FakeNode()
+    node.births[addr(1)] = 500
+    rpc = _rpc(node)
+    assert await rpc.codes_at([(addr(1), 499), (addr(1), 500), (addr(2), 500)]) == [False, True, False]
+
+
+async def test_old_state_is_asked_only_to_nodes_that_kept_it() -> None:
+    pruned, archive = FakeNode(state_floor=90_000), FakeNode()
+    archive.births[addr(1)] = 500
+    rpc = _rpc(pruned, archive)
+    questions = [(addr(1), block) for block in range(400, 600)]
+    assert await rpc.codes_at(questions) == [block >= 500 for block in range(400, 600)]
+    asked_before = pruned.count("eth_getCode")
+    await rpc.codes_at(questions)
+    assert pruned.count("eth_getCode") == asked_before
+    assert await rpc.block_number() == 100_000  # still fine for everything else
+
+
+async def test_missing_state_everywhere_is_reported_at_once() -> None:
+    node = FakeNode(state_floor=90_000)
+    with pytest.raises(NoUsableEndpoint, match="no old state"):
+        await _rpc(node).codes_at([(addr(i), 10) for i in range(30)])
+    assert node.count("eth_getCode") <= 30
 
 
 async def test_endpoint_on_another_chain_is_never_used() -> None:

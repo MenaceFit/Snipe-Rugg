@@ -61,7 +61,11 @@ class ErrorKind(StrEnum):
 
 
 _NEEDS_ADDRESS = re.compile(r"specify an address|address (?:is|are) required|must (?:include|specify|provide).{0,20}address", re.IGNORECASE)
-_NO_HISTORY = re.compile(r"archive|pruned|missing trie node|history (?:is )?not available|historical (?:state|data)", re.IGNORECASE)
+_NO_HISTORY = re.compile(
+    r"archive|pruned|missing trie node|history (?:is )?not available|historical (?:state|data)"
+    r"|recent blocks|unknown state|no state available|insufficient changesets",
+    re.IGNORECASE,
+)
 _RATE = re.compile(
     r"rate.?limit|too many requests|request limit|requests? (?:per|/)|/ ?sec|per second|throttl|quota|capacity|^limit exceeded$",
     re.IGNORECASE,
@@ -120,6 +124,7 @@ class Endpoint:
     verified: bool = False
     disabled_reason: str | None = None
     open_logs: bool = True
+    old_state: bool = True  # balances and code as of an old block, not just logs
     history_floor: int = 0  # refuses blocks up to this one (a node that prunes old data)
     next_slot: float = 0.0
     cooldown_until: float = 0.0
@@ -132,8 +137,15 @@ class Endpoint:
         """Host only: a user-supplied URL may carry an API key in its path."""
         return urlsplit(self.url).hostname or "?"
 
+    def ready_at(self, now: float) -> float:
+        return max(now, self.next_slot, self.cooldown_until)
+
+    def finish_estimate(self, now: float, span: int) -> float:
+        """When this endpoint would be done serving a log range of `span` blocks."""
+        return self.ready_at(now) + -(-span // self.max_span) / self.rate
+
     def reserve(self, now: float, cost: float) -> float:
-        start = max(now, self.next_slot, self.cooldown_until)
+        start = self.ready_at(now)
         self.next_slot = start + cost / self.rate
         return start
 
@@ -234,6 +246,7 @@ class EvmRpc:
                 e.disabled_reason
                 or ("refuses log queries without an address" if not e.open_logs else "")
                 or ("no old history" if e.history_floor else "")
+                or ("no old state" if not e.old_state else "")
                 or "ok"
             )
             for e in self._endpoints
@@ -241,9 +254,13 @@ class EvmRpc:
 
     # -- endpoint selection -------------------------------------------------
 
-    async def _pick(self, *, open_logs: bool = False, block: int | None = None) -> Endpoint:
-        """The endpoint that can answer soonest among those able to serve this
-        request: right chain, log queries without an address, old enough history."""
+    async def _pick(
+        self, *, open_logs: bool = False, block: int | None = None, span: int = 1, old_state: bool = False
+    ) -> Endpoint:
+        """The endpoint that would be done soonest among those able to serve this
+        request: right chain, log queries without an address, old enough history.
+        `span` is the number of blocks of logs wanted: a node accepting 100 times
+        more blocks per call is worth waiting for."""
         while True:
             usable = [
                 e
@@ -251,10 +268,12 @@ class EvmRpc:
                 if e.disabled_reason is None
                 and (e.open_logs or not open_logs)
                 and (block is None or block > e.history_floor)
+                and (e.old_state or not old_state)
             ]
             if not usable:
                 raise NoUsableEndpoint(f"no usable RPC endpoint ({self.describe_endpoints()})")
-            endpoint = min(usable, key=lambda e: max(e.next_slot, e.cooldown_until))
+            now = self._now()
+            endpoint = min(usable, key=lambda e: e.finish_estimate(now, span))
             if endpoint.verified or await self._verify(endpoint):
                 return endpoint
 
@@ -374,15 +393,18 @@ class EvmRpc:
 
     # -- batches ----------------------------------------------------------------
 
-    async def batch(self, calls: Sequence[tuple[str, list[Any]]], *, concurrency: int = 3) -> list[Any]:
-        """Results in call order; None for an item the node kept refusing."""
+    async def batch(
+        self, calls: Sequence[tuple[str, list[Any]]], *, concurrency: int = 3, old_state: bool = False
+    ) -> list[Any]:
+        """Results in call order; None for an item the node kept refusing.
+        `old_state`: the calls read state as of old blocks, which many nodes drop."""
         results: list[Any] = [None] * len(calls)
         queue: list[int] = list(range(len(calls)))
         attempts = [0] * len(calls)
 
         async def worker() -> None:
             while queue:
-                endpoint = await self._pick()
+                endpoint = await self._pick(old_state=old_state)
                 size = max(1, endpoint.batch_size)
                 taken, queue[:] = queue[:size], queue[size:]
                 if not taken:
@@ -393,7 +415,7 @@ class EvmRpc:
                     if attempts[index] < self._max_attempts:
                         queue.append(index)
 
-        await asyncio.gather(*(worker() for _ in range(max(1, concurrency))))
+        await _gather_or_cancel([worker() for _ in range(max(1, concurrency))])
         return results
 
     async def _send_batch(
@@ -423,7 +445,10 @@ class EvmRpc:
                 retry.append(index)
             elif item.get("error"):
                 error = _node_error(item["error"])
-                if error.kind in (ErrorKind.RATE_LIMIT, ErrorKind.BATCH_SIZE):
+                if error.kind is ErrorKind.NO_HISTORY:
+                    endpoint.old_state = False
+                    retry.append(index)
+                elif error.kind in (ErrorKind.RATE_LIMIT, ErrorKind.BATCH_SIZE):
                     throttled = True
                     retry.append(index)
                 elif not _is_revert(error.message):
@@ -453,6 +478,12 @@ class EvmRpc:
         unique = list(dict.fromkeys(addresses))
         found = await self.batch([("eth_getCode", [a, "latest"]) for a in unique])
         return {a: code for a, code in zip(unique, found, strict=True) if code is not None}
+
+    async def codes_at(self, questions: Sequence[tuple[str, int]]) -> list[bool]:
+        """Was there a contract at this address at this block? Raises
+        NoUsableEndpoint when every node dropped its old state."""
+        found = await self.batch([("eth_getCode", [address, hex(block)]) for address, block in questions], old_state=True)
+        return [len(code or "0x") > 2 for code in found]
 
     async def multicall(self, calls: Sequence[tuple[str, str]]) -> list[str | None]:
         """Many read-only calls; None where one reverted. Uses Multicall3 when the
@@ -498,7 +529,7 @@ class EvmRpc:
         # Settle on the node's range limit first, one request at a time; guessing
         # it in parallel would just multiply the refusals.
         while cursor <= to_block:
-            endpoint = await self._pick(open_logs=address is None, block=cursor)
+            endpoint = await self._pick(open_logs=address is None, block=cursor, span=to_block - cursor + 1)
             if endpoint.span_settled:
                 break
             upper = min(to_block, cursor + endpoint.max_span - 1)
@@ -506,7 +537,7 @@ class EvmRpc:
             cursor = upper + 1
 
         if cursor <= to_block:
-            span = (await self._pick(open_logs=address is None, block=cursor)).max_span
+            span = (await self._pick(open_logs=address is None, block=cursor, span=to_block - cursor + 1)).max_span
             ranges = [(lo, min(to_block, lo + span - 1)) for lo in range(cursor, to_block + 1, span)]
             gate = asyncio.Semaphore(concurrency)
 
@@ -529,7 +560,7 @@ class EvmRpc:
         query = _log_query(address, topics)
         cursor = from_block
         while cursor <= to_block:
-            endpoint = await self._pick(open_logs=address is None, block=cursor)
+            endpoint = await self._pick(open_logs=address is None, block=cursor, span=to_block - cursor + 1)
             upper = min(to_block, cursor + endpoint.max_span - 1)
             yield cursor, upper, await self._logs_range(cursor, upper, query)
             cursor = upper + 1
@@ -540,7 +571,7 @@ class EvmRpc:
         unexplained = 0
         span = hi - lo + 1
         while attempts < self._max_attempts:
-            endpoint = await self._pick(open_logs="address" not in query, block=lo)
+            endpoint = await self._pick(open_logs="address" not in query, block=lo, span=span)
             # Read once: the limit can be lowered while these parts are being
             # fetched, and a stride that no longer matches the width skips blocks.
             width = endpoint.max_span

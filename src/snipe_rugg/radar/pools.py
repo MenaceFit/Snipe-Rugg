@@ -1,0 +1,142 @@
+"""Which two tokens does a pool trade?
+
+V2 and V3 pools answer the question themselves. A Uniswap V4 pool is only a
+32-byte id inside one shared contract, and its swap event names no token; but
+the same transaction moves exactly the swapped amounts in and out of that
+contract, so one receipt gives the pair away, on any chain, without knowing any
+periphery address.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from snipe_rugg.evm.abi import SEL_TOKEN0, SEL_TOKEN1, ZERO_ADDRESS, address_from_word
+from snipe_rugg.evm.decode import Swap, Transfer, parse_swaps, parse_transfers
+from snipe_rugg.evm.rpc import EvmRpc
+
+_V4_ATTEMPTS = 3
+_MAX_V4_LOOKUPS = 400
+
+
+@dataclass(slots=True, frozen=True)
+class Pool:
+    id: str
+    emitter: str
+    """The contract holding the tokens and emitting the events (the pool itself, except in V4)."""
+    token0: str
+    token1: str
+
+    @property
+    def is_v4(self) -> bool:
+        return self.id != self.emitter
+
+    def other(self, token: str) -> str:
+        return self.token1 if token == self.token0 else self.token0
+
+
+def _pair_of_v4_swap(swap: Swap, transfers: Iterable[Transfer]) -> tuple[str, str] | None:
+    through = [t for t in transfers if swap.emitter in (t.sender, t.recipient)]
+
+    def movers(amount: int) -> set[str]:
+        """Tokens that crossed the PoolManager in exactly this amount and direction."""
+        return {t.token for t in through if t.amount == abs(amount) and (t.recipient == swap.emitter) == (amount > 0)}
+
+    first, second = movers(swap.amount0), movers(swap.amount1)
+    if len(second) != 1:
+        return None
+    token1 = next(iter(second))
+    if len(first) == 1:
+        token0 = next(iter(first))
+        return (token0, token1) if int(token0, 16) < int(token1, 16) else None
+    # Native coins move without a transfer event, and always sort first.
+    if not first and {t.token for t in through} == {token1}:
+        return ZERO_ADDRESS, token1
+    return None
+
+
+class PoolBook:
+    """Every pool met so far, with its pair. Shared by all the steps of a scan."""
+
+    def __init__(self, rpc: EvmRpc) -> None:
+        self._rpc = rpc
+        self.pools: dict[str, Pool] = {}
+        self._by_token: dict[str, list[Pool]] = defaultdict(list)
+        self._not_pools: set[str] = set()
+
+    def of_token(self, token: str) -> list[Pool]:
+        return list(self._by_token.get(token, ()))
+
+    @property
+    def emitters(self) -> set[str]:
+        return {pool.emitter for pool in self.pools.values()}
+
+    def _add(self, swap: Swap, token0: str, token1: str) -> None:
+        if token0 == token1 or swap.pool in self.pools:
+            return
+        pool = Pool(swap.pool, swap.emitter, token0, token1)
+        self.pools[pool.id] = pool
+        self._by_token[token0].append(pool)
+        self._by_token[token1].append(pool)
+
+    def _unknown(self, swaps: Iterable[Swap]) -> dict[str, list[Swap]]:
+        grouped: dict[str, list[Swap]] = defaultdict(list)
+        for swap in swaps:
+            if swap.pool not in self.pools and swap.pool not in self._not_pools:
+                grouped[swap.pool].append(swap)
+        return grouped
+
+    async def learn_from_swaps(self, swaps: Iterable[Swap]) -> None:
+        unknown = self._unknown(swaps)
+        await self._ask_contracts([group[0] for group in unknown.values() if not group[0].is_v4])
+        v4 = {pool: group for pool, group in unknown.items() if group[0].is_v4}
+        busiest = Counter({pool: len(group) for pool, group in v4.items()}).most_common(_MAX_V4_LOOKUPS)
+        pending = {pool: _examples(v4[pool]) for pool, _ in busiest}
+        for attempt in range(_V4_ATTEMPTS):
+            wanted = {pool: ex[attempt] for pool, ex in pending.items() if attempt < len(ex) and pool not in self.pools}
+            if not wanted:
+                break
+            receipts = await self._rpc.get_receipts([swap.tx_hash for swap in wanted.values()])
+            self._read_v4(receipts, set(wanted))
+
+    async def learn_from_receipts(self, receipts: Mapping[str, dict[str, Any]]) -> None:
+        """Learn every pool traded in these receipts; V4 needs nothing more."""
+        found = [swap for receipt in receipts.values() for swap in parse_swaps(receipt.get("logs") or [])]
+        unknown = self._unknown(found)
+        self._read_v4(receipts, {pool for pool, group in unknown.items() if group[0].is_v4})
+        await self._ask_contracts([group[0] for group in unknown.values() if not group[0].is_v4])
+
+    def _read_v4(self, receipts: Mapping[str, dict[str, Any]], wanted: set[str]) -> None:
+        if not wanted:
+            return
+        for receipt in receipts.values():
+            logs = receipt.get("logs") or []
+            swaps = [swap for swap in parse_swaps(logs) if swap.pool in wanted and swap.pool not in self.pools]
+            if not swaps:
+                continue
+            transfers = parse_transfers(logs)
+            for swap in swaps:
+                pair = _pair_of_v4_swap(swap, transfers)
+                if pair:
+                    self._add(swap, *pair)
+
+    async def _ask_contracts(self, swaps: list[Swap]) -> None:
+        if not swaps:
+            return
+        answers = await self._rpc.multicall([(s.pool, sel) for s in swaps for sel in (SEL_TOKEN0, SEL_TOKEN1)])
+        for index, swap in enumerate(swaps):
+            token0, token1 = answers[index * 2], answers[index * 2 + 1]
+            if token0 and token1 and len(token0) >= 66 and len(token1) >= 66:
+                self._add(swap, address_from_word(token0), address_from_word(token1))
+            else:
+                self._not_pools.add(swap.pool)
+
+
+def _examples(swaps: list[Swap]) -> list[Swap]:
+    """Trades to try in turn, from different transactions: the largest is rarely
+    dust, a middling one is rarely part of a complex route."""
+    by_size = sorted({s.tx_hash: s for s in swaps}.values(), key=lambda s: abs(s.amount0), reverse=True)
+    picks = [by_size[0], by_size[len(by_size) // 2], by_size[-1]]
+    return list({s.tx_hash: s for s in picks}.values())

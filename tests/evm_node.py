@@ -38,6 +38,7 @@ class FakeNode:
         max_batch: int | None = None,
         history_floor: int = 0,
         needs_address: bool = False,
+        state_floor: int = 0,
     ) -> None:
         self.chain_id = chain_id
         self.head = head
@@ -48,10 +49,16 @@ class FakeNode:
         self.max_batch = max_batch
         self.history_floor = history_floor
         self.needs_address = needs_address
+        self.state_floor = state_floor  # a node that forgot balances and code before this block
         self.logs: list[dict[str, Any]] = []
+        self._by_tx: dict[str, list[dict[str, Any]]] = {}
+        self._by_block: dict[int, list[dict[str, Any]]] = {}
         self.receipts: dict[str, dict[str, Any]] = {}
         self.transactions: dict[str, dict[str, Any]] = {}
         self.codes: dict[str, str] = {}
+        self.births: dict[str, int] = {}  # block each contract was deployed at
+        self.balances: dict[str, int] = {}
+        self.nonces: dict[str, int] = {}
         self.call_handler: Callable[[dict[str, Any]], str | None] = lambda request: None
         self.requests: list[tuple[str, list[Any]]] = []
         self.throttle_next = 0  # answer 429 to this many upcoming HTTP requests
@@ -73,6 +80,8 @@ class FakeNode:
             "removed": False,
         }
         self.logs.append(log)
+        self._by_tx.setdefault(tx, []).append(log)
+        self._by_block.setdefault(block, []).append(log)
         return log
 
     def add_transfer(self, *, token: str, sender: str, recipient: str, amount: int, block: int, tx: str) -> dict[str, Any]:
@@ -88,7 +97,7 @@ class FakeNode:
 
     def seal_receipt(self, tx: str, *, sender: str, to: str | None = None, value: int = 0) -> None:
         """Turn every log recorded under `tx` into that transaction's receipt."""
-        logs = [log for log in self.logs if log["transactionHash"] == tx]
+        logs = self._by_tx.get(tx, [])
         block = logs[0]["blockNumber"] if logs else hex(1)
         self.receipts[tx] = {
             "transactionHash": tx,
@@ -141,8 +150,25 @@ class FakeNode:
             return None
         return {"number": hex(number), "timestamp": hex(self.time_of(number))}
 
-    def _eth_getCode(self, address: str, _tag: str) -> str:
-        return self.codes.get(address.lower(), "0x")
+    def _check_state(self, tag: str) -> int:
+        block = self.head if tag == "latest" else int(tag, 16)
+        if block < self.state_floor:
+            raise _Refusal(-32000, "historical state 9102eff9dbcbfe3b is not available")
+        return block
+
+    def _eth_getCode(self, address: str, tag: str) -> str:
+        block = self._check_state(tag)
+        if block < self.births.get(address.lower(), 0):
+            return "0x"
+        return self.codes.get(address.lower(), "0x60" if address.lower() in self.births else "0x")
+
+    def _eth_getBalance(self, address: str, tag: str) -> str:
+        self._check_state(tag)
+        return hex(self.balances.get(address.lower(), 0))
+
+    def _eth_getTransactionCount(self, address: str, tag: str) -> str:
+        self._check_state(tag)
+        return hex(self.nonces.get(address.lower(), 0))
 
     def _eth_getTransactionReceipt(self, tx: str) -> dict[str, Any] | None:
         return self.receipts.get(tx)
@@ -169,11 +195,12 @@ class FakeNode:
         if isinstance(addresses, str):
             addresses = [addresses]
         wanted = {a.lower() for a in addresses} if addresses else None
+        blocks = range(lo, hi + 1) if span < len(self._by_block) else sorted(b for b in self._by_block if lo <= b <= hi)
         found = [
             log
-            for log in self.logs
-            if lo <= int(log["blockNumber"], 16) <= hi
-            and (wanted is None or log["address"].lower() in wanted)
+            for block in blocks
+            for log in self._by_block.get(block, ())
+            if (wanted is None or log["address"].lower() in wanted)
             and _topics_match(log["topics"], query.get("topics") or [])
         ]
         if self.max_results is not None and len(found) > self.max_results:
