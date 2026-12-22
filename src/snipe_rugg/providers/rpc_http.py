@@ -11,10 +11,29 @@ from typing import Any
 import httpx
 import orjson
 
+from snipe_rugg.core.ratelimit import RateLimiter
 from snipe_rugg.providers.base import BlockchainProvider, ConnectionState, TransactionProvider
 from snipe_rugg.providers.errors import RpcError, RpcHttpError
 
 logger = logging.getLogger(__name__)
+
+# Live events arrive at "confirmed"; asking for history at the documented default
+# ("finalized", ~13 s later) could miss the very transaction just announced.
+_COMMITMENT = "confirmed"
+
+
+async def fetch_transaction(
+    rpc: TransactionProvider, signature: str, *, attempts: int = 5, delay: float = 0.4
+) -> dict[str, Any] | None:
+    """A transaction announced by one node may take a moment to be readable from
+    another; ask again a few times before concluding it doesn't exist."""
+    for attempt in range(attempts):
+        if attempt:
+            await asyncio.sleep(delay * attempt)
+        raw = await rpc.get_transaction(signature)
+        if raw is not None:
+            return raw
+    return None
 
 
 class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
@@ -28,12 +47,15 @@ class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
         max_retries: int = 5,
         initial_backoff: float = 0.5,
         max_backoff: float = 8.0,
+        max_rps: float | None = None,
+        burst: int = 4,
         client: httpx.AsyncClient | None = None,
     ) -> None:
         self.name = name
         self._endpoint = endpoint
         self._client = client or httpx.AsyncClient(timeout=timeout)
         self._semaphore = asyncio.Semaphore(max_concurrency)
+        self._limiter = RateLimiter(max_rps, burst=burst) if max_rps else None
         self._id_seq = itertools.count(1)
         self._max_retries = max_retries
         self._initial_backoff = initial_backoff
@@ -59,6 +81,8 @@ class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
         last_exc: Exception | None = None
         for attempt in range(1, self._max_retries + 1):
             try:
+                if self._limiter is not None:
+                    await self._limiter.wait()
                 async with self._semaphore:
                     response = await self._client.post(
                         self._endpoint, content=body, headers={"Content-Type": "application/json"}
@@ -68,7 +92,9 @@ class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
             else:
                 if response.status_code == 429 or response.status_code >= 500:
                     retry_after = response.headers.get("Retry-After")
-                    wait = float(retry_after) if retry_after else backoff
+                    wait = float(retry_after) if retry_after and retry_after.isdigit() else backoff
+                    if self._limiter is not None:
+                        self._limiter.pause(wait)
                     last_exc = RpcHttpError(response.status_code, response.text[:500])
                     logger.warning(
                         "rpc_http_retry",
@@ -97,7 +123,7 @@ class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
     async def get_signatures_for_address(
         self, address: str, *, before: str | None = None, until: str | None = None, limit: int = 1000
     ) -> list[dict[str, Any]]:
-        opts: dict[str, Any] = {"limit": limit}
+        opts: dict[str, Any] = {"limit": limit, "commitment": _COMMITMENT}
         if before:
             opts["before"] = before
         if until:
@@ -106,9 +132,11 @@ class SolanaRpcHttpClient(TransactionProvider, BlockchainProvider):
         return result or []
 
     async def get_transaction(
-        self, signature: str, *, encoding: str = "jsonParsed", max_supported_transaction_version: int = 0
+        self, signature: str, *, encoding: str = "jsonParsed", max_supported_transaction_version: int = 1
     ) -> dict[str, Any] | None:
-        return await self._call(
-            "getTransaction",
-            [signature, {"encoding": encoding, "maxSupportedTransactionVersion": max_supported_transaction_version}],
-        )
+        options = {
+            "encoding": encoding,
+            "commitment": _COMMITMENT,
+            "maxSupportedTransactionVersion": max_supported_transaction_version,
+        }
+        return await self._call("getTransaction", [signature, options])

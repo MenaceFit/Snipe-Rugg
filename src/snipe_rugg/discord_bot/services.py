@@ -11,6 +11,7 @@ resubscribes.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -33,15 +34,27 @@ from snipe_rugg.graph.render import render_bubble_map
 from snipe_rugg.graph.service import GraphService
 from snipe_rugg.providers.base import StreamingProvider
 from snipe_rugg.strategy.models import StrategyConfig
-from snipe_rugg.tracking.wallet_tracker import wallet_subscription_key
+from snipe_rugg.tracking.keys import wallet_subscription_key
 from snipe_rugg.traders.insiders import InsiderSignal
 from snipe_rugg.traders.service import TraderAnalysisService
 
 
 class WalletCommandService:
-    def __init__(self, *, session_factory: async_sessionmaker[AsyncSession], provider: StreamingProvider) -> None:
+    def __init__(
+        self,
+        *,
+        session_factory: async_sessionmaker[AsyncSession],
+        provider: StreamingProvider,
+        on_wallet_streamed: Callable[[str], Awaitable[None]] | None = None,
+    ) -> None:
         self._session_factory = session_factory
         self._provider = provider
+        self._on_wallet_streamed = on_wallet_streamed
+
+    async def _stream(self, address: str) -> None:
+        await self._provider.subscribe_logs(mentions=[address], key=wallet_subscription_key(address))
+        if self._on_wallet_streamed is not None:
+            await self._on_wallet_streamed(address)
 
     async def add_wallet(self, address: str, name: str | None = None) -> str:
         async with self._session_factory() as session:
@@ -51,7 +64,7 @@ class WalletCommandService:
                 return f"⚠️ `{address}` is already tracked."
             await session.commit()
 
-        await self._provider.subscribe_logs(mentions=[address], key=wallet_subscription_key(address))
+        await self._stream(address)
         return f"✅ Wallet added\n\nName: {name or address}\nAddress: {address}\nStatus: LIVE TRACKING"
 
     async def remove_wallet(self, address: str) -> str:
@@ -105,7 +118,7 @@ class WalletCommandService:
         if status is WalletStatus.PAUSED:
             await self._provider.unsubscribe(wallet_subscription_key(address))
         else:
-            await self._provider.subscribe_logs(mentions=[address], key=wallet_subscription_key(address))
+            await self._stream(address)
         return f"✅ `{address}` is now {status.value.upper()}"
 
 

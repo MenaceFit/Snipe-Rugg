@@ -1,20 +1,19 @@
 """Network-wide Pump.fun launch monitoring (spec section 16-18, priority 1),
 independent of whether the creator wallet was ever explicitly tracked.
 
-This closes a real gap Phase 3 left: WalletTracker's launch detection only
-fires for a launch made *by an already-tracked wallet* (useful for "did one of
-my tracked wallets deploy a token," see tracking/wallet_tracker.py), which
-can't discover a brand-new dev nobody added yet — and discovering unknown devs
-is the actual point of a "dev launch monitor." logsSubscribe's `mentions`
-filter takes exactly one address (see ARCHITECTURE.md's "Known scaling
-limit"), but that one address can just as well be a *program* ID as a wallet:
-Pump.fun's `create` instruction is invoked by every launch on the platform, so
-one subscription to PUMP_FUN_PROGRAM's own logs sees literally every Pump.fun
-launch network-wide — not one subscription per wallet.
+WalletTracker only sees launches made *by a wallet you already track*; the point
+here is discovering creators nobody added yet. logsSubscribe's `mentions` filter
+takes exactly one address, but that address can be a *program*: one subscription
+to Pump.fun itself carries every launch on the platform.
 
-If the creator happens to already be tracked (WalletTracker got there first,
-in the same or an earlier transaction), `record_token_launch`'s existing
-idempotency means this is a harmless no-op re-confirmation, not a duplicate.
+It also carries every trade on the platform: over 200 notifications per second,
+of which roughly 1 in 200 is a launch. Everything else is discarded from the
+notification's own logs, before any RPC call. The stream still costs a constant
+flow of data, so it is off unless LAUNCH_FEED=true.
+
+Launches are recorded for all creators (that history is what makes a dev profile
+possible) but announced only when the creator is worth it: a wallet you track,
+or someone whose earlier token made it to graduation.
 """
 from __future__ import annotations
 
@@ -25,18 +24,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from snipe_rugg.alerts.sink import AlertSink
 from snipe_rugg.core.clock import utc_now
 from snipe_rugg.core.events import NormalizedChainEvent, SubscriptionKind
-from snipe_rugg.db.repository import WalletRepository
+from snipe_rugg.db.models import TrackedWallet, WalletSource, WalletStatus
+from snipe_rugg.db.repository import MAX_AUTOMATIC_WALLETS, WalletRepository
 from snipe_rugg.decoder.constants import PUMP_FUN_PROGRAM
 from snipe_rugg.decoder.transaction_decoder import TransactionDecoder
 from snipe_rugg.dev.alerts import refresh_and_maybe_alert
 from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.launchpad.detector import detect_launch
+from snipe_rugg.launchpad.instructions import is_pump_fun_launch
+from snipe_rugg.launchpad.models import LaunchEvent
 from snipe_rugg.providers.base import StreamingProvider, TransactionProvider
-from snipe_rugg.tracking.wallet_tracker import token_subscription_key, wallet_subscription_key
+from snipe_rugg.providers.rpc_http import fetch_transaction
+from snipe_rugg.tracking.keys import LAUNCH_FIREHOSE_KEY, wallet_subscription_key
 
 logger = logging.getLogger(__name__)
-
-LAUNCH_FIREHOSE_KEY = "launch-firehose:pumpfun"
 
 
 class LaunchMonitor:
@@ -48,12 +49,14 @@ class LaunchMonitor:
         session_factory: async_sessionmaker[AsyncSession],
         alert_sink: AlertSink,
         dev_monitor: DevMonitorService,
+        fetch_delay: float = 0.4,
     ) -> None:
         self._rpc = rpc
         self._provider = provider
         self._session_factory = session_factory
         self._alert_sink = alert_sink
         self._dev_monitor = dev_monitor
+        self._fetch_delay = fetch_delay
         self._decoder = TransactionDecoder()
 
     async def subscribe(self) -> None:
@@ -65,62 +68,35 @@ class LaunchMonitor:
             or event.subscription_key != LAUNCH_FIREHOSE_KEY
             or not event.signature
             or event.err is not None
+            or (event.logs is not None and not is_pump_fun_launch(event.logs))
         ):
             return
 
-        is_new_token = False
-        wallet_created = False
-        launch = None
+        raw_tx = await fetch_transaction(self._rpc, event.signature, delay=self._fetch_delay)
+        event.latency.decoded_at = utc_now()
+        if raw_tx is None:
+            logger.warning("transaction_not_found", extra={"fields": {"signature": event.signature}})
+            return
+        launch = detect_launch(self._decoder.decode(raw_tx))
+        event.latency.classified_at = utc_now()
+        if launch is None:
+            return
+
         async with self._session_factory() as session:
             repo = WalletRepository(session)
-
-            raw_tx = await self._rpc.get_transaction(event.signature)
-            event.latency.decoded_at = utc_now()
-            if raw_tx is None:
-                logger.warning("transaction_not_found", extra={"fields": {"signature": event.signature}})
-                return
-
-            decoded = self._decoder.decode(raw_tx)
-            event.latency.classified_at = utc_now()
-
-            launch = detect_launch(decoded)
-            if launch is None:
-                return
-
-            existing = await repo.get_token(launch.mint)
-            is_new_token = existing is None
-            await repo.record_token_launch(launch)
-            wallet, wallet_created = await repo.get_or_create_dev_wallet(launch.creator)
+            is_new = await repo.claim_token_launch(launch)
+            wallet, newly_followed = await self._creator_worth_following(repo, launch.creator) if is_new else (None, False)
             event.latency.persisted_at = utc_now()
             await session.commit()
 
-        if not is_new_token:
-            # WalletTracker (or an earlier delivery of this same firehose
-            # notification via provider redundancy - see ProviderManager)
-            # already recorded this exact launch; record_token_launch's
-            # idempotency means `wallet`/`launch` above are still correct, just
-            # not worth re-subscribing or re-alerting for.
+        if wallet is None:
             return
-
-        await self._provider.subscribe_logs(mentions=[launch.mint], key=token_subscription_key(launch.mint))
-        if wallet_created:
+        if newly_followed:
             await self._provider.subscribe_logs(
                 mentions=[launch.creator], key=wallet_subscription_key(launch.creator)
             )
-
         if wallet.alert_launches:
-            message_id = await self._alert_sink.send_launch(wallet=wallet, launch=launch, latency=event.latency)
-            event.latency.alerted_at = utc_now()
-            async with self._session_factory() as session:
-                await WalletRepository(session).record_alert(
-                    wallet_address=launch.creator,
-                    signature=event.signature or "",
-                    event_type="TOKEN_CREATE",
-                    discord_message_id=message_id,
-                    total_latency_ms=event.latency.total_latency_ms,
-                )
-                await session.commit()
-
+            await self._announce(wallet, launch, event)
         await refresh_and_maybe_alert(
             dev_monitor=self._dev_monitor,
             alert_sink=self._alert_sink,
@@ -128,8 +104,33 @@ class LaunchMonitor:
             creator_address=launch.creator,
             latency=event.latency,
         )
+
+    @staticmethod
+    async def _creator_worth_following(repo: WalletRepository, creator: str) -> tuple[TrackedWallet | None, bool]:
+        wallet = await repo.get_wallet(creator)
+        if wallet is not None:
+            followed = wallet.status == WalletStatus.ACTIVE.value and (
+                wallet.source != WalletSource.AUTO_DEV.value or await repo.has_graduated_token(creator)
+            )
+            return (wallet if followed else None), False
+        if not await repo.has_graduated_token(creator) or await repo.count_automatic_wallets() >= MAX_AUTOMATIC_WALLETS:
+            return None, False
+        return await repo.get_or_create_dev_wallet(creator)
+
+    async def _announce(self, wallet: TrackedWallet, launch: LaunchEvent, event: NormalizedChainEvent) -> None:
+        message_id = await self._alert_sink.send_launch(wallet=wallet, launch=launch, latency=event.latency)
+        event.latency.alerted_at = utc_now()
+        async with self._session_factory() as session:
+            await WalletRepository(session).record_alert(
+                wallet_address=launch.creator,
+                signature=event.signature or "",
+                event_type="TOKEN_CREATE",
+                discord_message_id=message_id,
+                total_latency_ms=event.latency.total_latency_ms,
+            )
+            await session.commit()
         logger.info(
-            "launch_detected_firehose",
+            "launch_announced",
             extra={
                 "fields": {
                     "creator": launch.creator,

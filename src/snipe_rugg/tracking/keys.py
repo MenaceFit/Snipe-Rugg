@@ -4,6 +4,8 @@ from __future__ import annotations
 _WALLET_PREFIX = "wallet:"
 _TOKEN_PREFIX = "token:"
 
+LAUNCH_FIREHOSE_KEY = "launch-firehose:pumpfun"
+
 
 def wallet_subscription_key(address: str) -> str:
     return f"{_WALLET_PREFIX}{address}"

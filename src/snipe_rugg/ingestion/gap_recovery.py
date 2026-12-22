@@ -40,6 +40,11 @@ class GapRecoveryService:
         if address is not None and event.signature is not None:
             self.note_signature(address, event.signature, slot=event.slot)
 
+    async def set_starting_point(self, address: str) -> None:
+        """For a wallet that just started being tracked."""
+        if address not in self._latest:
+            await self._recover_one(address)
+
     async def recover(self, addresses: Iterable[str]) -> None:
         gate = asyncio.Semaphore(_CONCURRENCY)
 

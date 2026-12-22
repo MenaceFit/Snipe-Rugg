@@ -102,7 +102,7 @@ class TransactionProvider(ABC):
 
     @abstractmethod
     async def get_transaction(
-        self, signature: str, *, encoding: str = "jsonParsed", max_supported_transaction_version: int = 0
+        self, signature: str, *, encoding: str = "jsonParsed", max_supported_transaction_version: int = 1
     ) -> dict[str, Any] | None: ...
 
     @abstractmethod

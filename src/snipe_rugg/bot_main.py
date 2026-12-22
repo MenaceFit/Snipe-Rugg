@@ -20,7 +20,7 @@ import asyncio
 import logging
 
 from snipe_rugg.backtest.service import BacktestService
-from snipe_rugg.config import get_settings
+from snipe_rugg.config import get_settings, solana_request_rate
 from snipe_rugg.core.dedup import InMemoryDeduplicator
 from snipe_rugg.core.event_bus import EventBus
 from snipe_rugg.core.topics import TOPIC_NEW_TRADE
@@ -51,12 +51,9 @@ from snipe_rugg.providers.rpc_http import SolanaRpcHttpClient
 from snipe_rugg.providers.solana_ws import SolanaWebSocketProvider
 from snipe_rugg.strategy.engine import StrategyEngine
 from snipe_rugg.strategy.models import StrategyConfig
+from snipe_rugg.tracking.keys import token_subscription_key, wallet_subscription_key
 from snipe_rugg.tracking.token_tracker import TokenTracker
-from snipe_rugg.tracking.wallet_tracker import (
-    WalletTracker,
-    token_subscription_key,
-    wallet_subscription_key,
-)
+from snipe_rugg.tracking.wallet_tracker import WalletTracker
 from snipe_rugg.traders.service import TraderAnalysisService
 
 logger = logging.getLogger("snipe_rugg.bot_main")
@@ -80,7 +77,7 @@ async def run() -> None:
         providers.append(HeliusWebSocketProvider(settings.helius_api_key))
     manager = ProviderManager(providers)
 
-    rpc = SolanaRpcHttpClient(settings.solana_rpc_http)
+    rpc = SolanaRpcHttpClient(settings.solana_rpc_http, max_rps=solana_request_rate(settings))
     bus = EventBus()
     pipeline = IngestionPipeline(deduplicator=InMemoryDeduplicator(), event_bus=bus)
     gap_recovery = GapRecoveryService(rpc, pipeline)
@@ -90,7 +87,9 @@ async def run() -> None:
     dexscreener_client = DexScreenerClient()
     trader_analysis_service = TraderAnalysisService(rpc=rpc, session_factory=session_factory)
     bot = build_bot(
-        wallet_service=WalletCommandService(session_factory=session_factory, provider=manager),
+        wallet_service=WalletCommandService(
+            session_factory=session_factory, provider=manager, on_wallet_streamed=gap_recovery.set_starting_point
+        ),
         watchlist_service=WatchlistCommandService(session_factory=session_factory),
         dev_service=DevCommandService(dev_monitor=dev_monitor),
         graph_service=GraphCommandService(graph_service=GraphService(session_factory)),
@@ -114,6 +113,7 @@ async def run() -> None:
         rpc=rpc, provider=manager, session_factory=session_factory, alert_sink=alert_sink, dev_monitor=dev_monitor
     )
     strategy_engine = StrategyEngine(session_factory=session_factory, dev_monitor=dev_monitor, config=strategy_config)
+    bus.subscribe(TOPIC_NORMALIZED_EVENT, gap_recovery.handle_normalized_event)
     bus.subscribe(TOPIC_NORMALIZED_EVENT, wallet_tracker.handle_normalized_event)
     bus.subscribe(TOPIC_NORMALIZED_EVENT, token_tracker.handle_normalized_event)
     bus.subscribe(TOPIC_NORMALIZED_EVENT, launch_monitor.handle_normalized_event)
@@ -121,7 +121,7 @@ async def run() -> None:
 
     async def on_reconnect(_: StreamingProvider) -> None:
         async with session_factory() as session:
-            active = await WalletRepository(session).list_active_wallets()
+            active = await WalletRepository(session).list_streamed_wallets()
         if active:
             await gap_recovery.recover([w.address for w in active])
 
@@ -132,24 +132,27 @@ async def run() -> None:
     await pipeline.start()
     await manager.start()
 
-    await launch_monitor.subscribe()
+    if settings.launch_feed:
+        await launch_monitor.subscribe()
 
     async with session_factory() as session:
         repo = WalletRepository(session)
-        active_wallets = await repo.list_active_wallets()
-        ungraduated_tokens = await repo.list_ungraduated_tokens()
-    for wallet in active_wallets:
+        wallets = await repo.list_streamed_wallets()
+        tokens = await repo.list_tokens_awaiting_graduation()
+    for wallet in wallets:
         await manager.subscribe_logs(mentions=[wallet.address], key=wallet_subscription_key(wallet.address))
-    for token in ungraduated_tokens:
+    for token in tokens:
         await manager.subscribe_logs(mentions=[token.mint], key=token_subscription_key(token.mint))
+    # Where to resume from if the connection drops before a wallet's first live event.
+    starting_points = asyncio.create_task(gap_recovery.recover([w.address for w in wallets]))
     logger.info(
-        "resumed_tracking",
-        extra={"fields": {"wallet_count": len(active_wallets), "token_count": len(ungraduated_tokens)}},
+        "resumed_tracking", extra={"fields": {"wallet_count": len(wallets), "token_count": len(tokens)}}
     )
 
     try:
         await bot.start(settings.discord_token)
     finally:
+        starting_points.cancel()
         await pipeline.stop()
         await manager.stop()
         await rpc.stop()

@@ -4,10 +4,11 @@ SQLAlchemy session directly."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from snipe_rugg.core.clock import utc_now
@@ -27,6 +28,9 @@ from snipe_rugg.db.models import (
 )
 from snipe_rugg.decoder.models import NormalizedActivity, NormalizedTrade
 from snipe_rugg.launchpad.models import LaunchEvent, LaunchpadStatus
+
+
+MAX_AUTOMATIC_WALLETS = 100
 
 
 class WalletAlreadyTracked(Exception):
@@ -102,6 +106,25 @@ class WalletRepository:
             select(TrackedWallet).where(TrackedWallet.status == WalletStatus.ACTIVE.value)
         )
         return list(result.scalars().all())
+
+    async def list_streamed_wallets(self, *, max_automatic: int = MAX_AUTOMATIC_WALLETS) -> list[TrackedWallet]:
+        """Every wallet somebody chose to track, then the most recent automatically
+        discovered ones: each costs a live subscription."""
+        active = select(TrackedWallet).where(TrackedWallet.status == WalletStatus.ACTIVE.value)
+        automatic = TrackedWallet.source == WalletSource.AUTO_DEV.value
+        chosen = await self._session.execute(active.where(~automatic).order_by(TrackedWallet.created_at))
+        found = await self._session.execute(
+            active.where(automatic).order_by(TrackedWallet.created_at.desc()).limit(max_automatic)
+        )
+        return [*chosen.scalars().all(), *found.scalars().all()]
+
+    async def count_automatic_wallets(self) -> int:
+        count = await self._session.scalar(
+            select(func.count()).select_from(TrackedWallet).where(
+                TrackedWallet.source == WalletSource.AUTO_DEV.value, TrackedWallet.status == WalletStatus.ACTIVE.value
+            )
+        )
+        return count or 0
 
     async def set_status(self, address: str, status: WalletStatus) -> TrackedWallet:
         wallet = await self.get_wallet(address)
@@ -245,26 +268,54 @@ class WalletRepository:
         result = await self._session.execute(select(Token).where(Token.mint == mint))
         return result.scalar_one_or_none()
 
-    async def list_ungraduated_tokens(self) -> list[Token]:
-        result = await self._session.execute(select(Token).where(Token.status != LaunchpadStatus.GRADUATED.value))
-        return list(result.scalars().all())
-
     async def record_token_launch(self, event: LaunchEvent) -> Token:
-        existing = await self.get_token(event.mint)
-        if existing is not None:
-            return existing
-        row = Token(
-            mint=event.mint,
-            creator_address=event.creator,
-            launchpad=event.launchpad,
-            pair=event.pair,
-            status=LaunchpadStatus.BONDING_CURVE.value,
-            first_seen_slot=event.slot,
-            first_seen_at=event.block_time,
+        await self.claim_token_launch(event)
+        token = await self.get_token(event.mint)
+        assert token is not None
+        return token
+
+    async def claim_token_launch(self, event: LaunchEvent) -> bool:
+        """Record a launch. True only for the caller that recorded it first: the
+        wallet stream and the launch feed can see the same one concurrently, and
+        only one of them may announce it."""
+        dialect = postgresql if self._session.get_bind().dialect.name == "postgresql" else sqlite
+        statement = (
+            dialect.insert(Token)
+            .values(
+                mint=event.mint,
+                creator_address=event.creator,
+                launchpad=event.launchpad,
+                pair=event.pair,
+                status=LaunchpadStatus.BONDING_CURVE.value,
+                first_seen_slot=event.slot,
+                first_seen_at=event.block_time,
+            )
+            .on_conflict_do_nothing(index_elements=["mint"])
+            .returning(Token.id)
         )
-        self._session.add(row)
-        await self._session.flush()
-        return row
+        return (await self._session.execute(statement)).first() is not None
+
+    async def has_graduated_token(self, creator_address: str) -> bool:
+        found = await self._session.execute(
+            select(Token.id)
+            .where(Token.creator_address == creator_address, Token.status == LaunchpadStatus.GRADUATED.value)
+            .limit(1)
+        )
+        return found.first() is not None
+
+    async def list_tokens_awaiting_graduation(self, *, max_age: timedelta = timedelta(days=7)) -> list[Token]:
+        """Recent tokens launched by a tracked wallet; most tokens never graduate,
+        and one that hasn't within days practically never will."""
+        result = await self._session.execute(
+            select(Token)
+            .join(TrackedWallet, TrackedWallet.address == Token.creator_address)
+            .where(
+                TrackedWallet.status == WalletStatus.ACTIVE.value,
+                Token.status != LaunchpadStatus.GRADUATED.value,
+                Token.created_at >= utc_now() - max_age,
+            )
+        )
+        return list(result.scalars().all())
 
     async def mark_graduated(
         self, mint: str, *, slot: int, block_time: datetime | None, signature: str | None = None

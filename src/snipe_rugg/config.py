@@ -20,6 +20,13 @@ class Settings(BaseSettings):
 
     solana_rpc_http: str = "https://api.mainnet-beta.solana.com"
     solana_rpc_ws: str = "wss://api.mainnet-beta.solana.com"
+    solana_rpc_rps: float | None = None
+    """Requests per second allowed by your Solana endpoint. Left empty, the public
+    endpoint is paced at 4/s (its documented 40 calls per 10 s) and any other one
+    isn't paced."""
+
+    launch_feed: bool = False
+    """Watch every Pump.fun launch on the network (a constant ~200 messages/s)."""
 
     helius_api_key: str = ""
 
@@ -32,6 +39,16 @@ class Settings(BaseSettings):
     environment: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
     log_format: Literal["json", "console"] = "json"
+
+
+PUBLIC_SOLANA_HOST = "api.mainnet-beta.solana.com"
+PUBLIC_SOLANA_RPS = 4.0
+
+
+def solana_request_rate(settings: Settings) -> float | None:
+    if settings.solana_rpc_rps is not None:
+        return settings.solana_rpc_rps or None
+    return PUBLIC_SOLANA_RPS if PUBLIC_SOLANA_HOST in settings.solana_rpc_http else None
 
 
 @lru_cache

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
+from snipe_rugg.core.clock import utc_now
 from snipe_rugg.db.base import create_engine, create_session_factory, init_models
 from snipe_rugg.db.models import WalletSource, WalletStatus
 from snipe_rugg.db.repository import (
@@ -303,3 +304,33 @@ async def test_recording_the_same_transaction_twice_stores_it_once(session):
     assert await repo.record_events(events) == events
     assert await repo.record_events(events) == []
     assert len(await repo.list_trades_for_wallet(tx.signer)) == 1
+
+
+async def test_only_one_of_two_detectors_gets_to_announce_a_launch(session):
+    """The wallet stream and the launch feed can both see the same launch."""
+    repo = WalletRepository(session)
+    assert await repo.claim_token_launch(_launch_event()) is True
+    assert await repo.claim_token_launch(_launch_event()) is False
+
+
+async def test_streamed_wallets_put_manual_ones_first_and_cap_the_automatic_ones(session):
+    repo = WalletRepository(session)
+    for n in range(5):
+        await repo.get_or_create_dev_wallet(f"Auto{n}")
+    await repo.add_wallet("Manual")
+    paused = await repo.add_wallet("Paused")
+    paused.status = WalletStatus.PAUSED.value
+    streamed = [w.address for w in await repo.list_streamed_wallets(max_automatic=2)]
+    assert streamed[0] == "Manual"
+    assert len(streamed) == 3 and "Paused" not in streamed
+
+
+async def test_only_recent_tokens_of_tracked_creators_are_watched_for_graduation(session):
+    repo = WalletRepository(session)
+    await repo.add_wallet("Tracked")
+    for mint, creator in (("New", "Tracked"), ("Old", "Tracked"), ("Done", "Tracked"), ("Other", "Unknown")):
+        await repo.record_token_launch(_launch_event(mint=mint, creator=creator))
+    (await repo.get_token("Old")).created_at = utc_now() - timedelta(days=30)
+    await repo.mark_graduated("Done", slot=1, block_time=None)
+    await session.flush()
+    assert [t.mint for t in await repo.list_tokens_awaiting_graduation()] == ["New"]

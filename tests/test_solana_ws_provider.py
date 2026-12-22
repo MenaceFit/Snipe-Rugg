@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 
+import orjson
+
 from snipe_rugg.providers.base import ConnectionState
 from snipe_rugg.providers.solana_ws import SolanaWebSocketProvider
 from tests.helpers import recv_json, send_json, wait_until, ws_server
@@ -147,4 +149,34 @@ async def test_unsubscribe_sends_unsubscribe_request_and_stops_local_routing():
             await asyncio.wait_for(unsubscribe_seen.wait(), timeout=3)
         finally:
             done.set()
+            await provider.stop()
+
+
+async def test_a_refused_subscription_is_tried_again():
+    """A public node can refuse one of many subscriptions sent at once; that
+    wallet would otherwise stay silent until the next disconnection."""
+    seen, received = [], []
+
+    async def handler(ws):
+        async for raw in ws:
+            req = orjson.loads(raw)
+            seen.append(req["params"][0]["mentions"][0])
+            if seen.count("Refused") == 1 and seen[-1] == "Refused":
+                await send_json(ws, {"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32005, "message": "slow down"}})
+            else:
+                await send_json(ws, {"jsonrpc": "2.0", "id": req["id"], "result": len(seen)})
+
+    async def on_event(msg):
+        received.append(msg)
+
+    async with ws_server(handler) as url:
+        provider = SolanaWebSocketProvider(url, resubscribe_delay=0.01)
+        provider.set_event_handler(on_event)
+        await provider.subscribe_logs(mentions=["Refused"], key="wallet:Refused")
+        await provider.subscribe_logs(mentions=["Fine"], key="wallet:Fine")
+        await provider.start()
+        try:
+            await wait_until(lambda: seen.count("Refused") == 2)
+            assert seen.count("Fine") == 1
+        finally:
             await provider.stop()

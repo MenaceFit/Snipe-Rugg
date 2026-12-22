@@ -36,6 +36,7 @@ from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.launchpad.detector import detect_launch
 from snipe_rugg.launchpad.models import LaunchEvent
 from snipe_rugg.providers.base import StreamingProvider, TransactionProvider
+from snipe_rugg.providers.rpc_http import fetch_transaction
 from snipe_rugg.tracking.keys import (
     token_mint_from_key,
     token_subscription_key,
@@ -83,8 +84,10 @@ class WalletTracker:
         alert_sink: AlertSink,
         dev_monitor: DevMonitorService,
         bus: EventBus,
+        fetch_delay: float = 0.4,
     ) -> None:
         self._rpc = rpc
+        self._fetch_delay = fetch_delay
         self._provider = provider
         self._session_factory = session_factory
         self._alert_sink = alert_sink
@@ -103,7 +106,7 @@ class WalletTracker:
             return
 
         # No database session is held while waiting on the network.
-        raw_tx = await self._rpc.get_transaction(event.signature)
+        raw_tx = await fetch_transaction(self._rpc, event.signature, delay=self._fetch_delay)
         event.latency.decoded_at = utc_now()
         if raw_tx is None:
             logger.warning("transaction_not_found", extra={"fields": {"signature": event.signature}})
@@ -122,9 +125,8 @@ class WalletTracker:
                 return  # removed or paused in the meantime
 
             new_events = await repo.record_events(business_events)
-            if detected is not None and detected.creator == address and await repo.get_token(detected.mint) is None:
+            if detected is not None and detected.creator == address and await repo.claim_token_launch(detected):
                 launch = detected
-                await repo.record_token_launch(launch)
 
             event.latency.persisted_at = utc_now()
             await session.commit()

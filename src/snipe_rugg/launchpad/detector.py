@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from snipe_rugg.decoder.constants import PUMP_FUN_PROGRAM
+from snipe_rugg.decoder.constants import PUMP_FUN_PROGRAM, QUOTE_MINTS
 from snipe_rugg.decoder.models import DecodedTransaction
 from snipe_rugg.launchpad.instructions import is_pump_fun_graduation, program_instructions
 from snipe_rugg.launchpad.models import LaunchEvent
@@ -36,6 +36,17 @@ def _find_initialize_mint(tx: DecodedTransaction) -> dict[str, Any] | None:
         if instr.get("program") in ("spl-token", "spl-token-2022") and parsed.get("type") in _INITIALIZE_MINT_TYPES:
             info = parsed.get("info")
             return info if isinstance(info, dict) else {}
+    return None
+
+
+def graduated_mint(tx: DecodedTransaction) -> str | None:
+    """The token a Pump.fun graduation moved to its new pool. The transaction also
+    creates the pool's own LP mint, but only the graduating token existed before."""
+    if not is_pump_fun_graduation(tx.log_messages):
+        return None
+    for change in tx.spl_balance_changes:
+        if change.mint not in QUOTE_MINTS and change.pre_amount > 0:
+            return change.mint
     return None
 
 

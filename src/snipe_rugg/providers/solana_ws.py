@@ -33,6 +33,8 @@ from snipe_rugg.providers.errors import ProviderNotConnected, RpcError
 
 logger = logging.getLogger(__name__)
 
+_RESUBSCRIBE_ATTEMPTS = 4
+
 
 @dataclass(frozen=True)
 class _SubscriptionSpec:
@@ -53,6 +55,7 @@ class SolanaWebSocketProvider(StreamingProvider):
         ping_interval: float = 20.0,
         ping_timeout: float = 20.0,
         request_timeout: float = 15.0,
+        resubscribe_delay: float = 1.0,
     ) -> None:
         self.name = name
         self._url = ws_url
@@ -61,6 +64,7 @@ class SolanaWebSocketProvider(StreamingProvider):
         self._ping_interval = ping_interval
         self._ping_timeout = ping_timeout
         self._request_timeout = request_timeout
+        self._resubscribe_delay = resubscribe_delay
 
         self._ws: Any = None
         self._state: ConnectionState = ConnectionState.DISCONNECTED
@@ -321,8 +325,24 @@ class SolanaWebSocketProvider(StreamingProvider):
     async def _resubscribe_all(self) -> None:
         self._sub_id_by_key.clear()
         self._key_by_sub_id.clear()
-        for key, spec in list(self._logical_subs.items()):
-            try:
-                await self._send_request(spec.method, spec.params, register_key=key)
-            except Exception:
-                logger.exception("resubscribe_failed", extra={"fields": {"provider": self.name, "key": key}})
+        waiting = list(self._logical_subs.items())
+        for attempt in range(_RESUBSCRIBE_ATTEMPTS):
+            if attempt:
+                await asyncio.sleep(self._resubscribe_delay * attempt)
+            refused = []
+            for key, spec in waiting:
+                if key not in self._logical_subs or key in self._sub_id_by_key:
+                    continue  # unsubscribed or already answered in the meantime
+                try:
+                    await self._send_request(spec.method, spec.params, register_key=key)
+                except (ProviderNotConnected, ConnectionClosed):
+                    return  # the next connection starts over
+                except Exception as exc:
+                    refused.append((key, spec))
+                    logger.warning(
+                        "resubscribe_failed",
+                        extra={"fields": {"provider": self.name, "key": key, "error": str(exc)}},
+                    )
+            if not refused:
+                return
+            waiting = refused
