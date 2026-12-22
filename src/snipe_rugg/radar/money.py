@@ -45,6 +45,10 @@ class PriceSeries:
     prices: list[float]
     coins: list[float] = field(default_factory=list)
     """Traded in each of those samples, all pools together, in native coins."""
+    traded: float = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.traded = sum(self.coins)
 
     def traded_since(self, timestamp: int) -> float:
         return sum(coins for time, coins in zip(self.times, self.coins, strict=False) if time >= timestamp)
@@ -71,6 +75,8 @@ class Money:
     usd_per_native: float | None = None
     stables: frozenset[str] = frozenset()
     series: dict[str, PriceSeries] = field(default_factory=dict)
+    seen: float = 1.0
+    """Share of the period's trading the prices come from."""
 
     def is_native(self, token: str) -> bool:
         return token == ZERO_ADDRESS or token == self.wrapped
@@ -90,6 +96,21 @@ class Money:
         """What `amount` raw units were worth, in whole native coins."""
         price = self.raw_price(token, timestamp)
         return None if price is None else amount * price / ONE_COIN
+
+    def support(self, token: str) -> float:
+        """Estimated trading of a token over the period, in native coins: how much
+        its price is worth believing."""
+        series = self.series.get(token)
+        return series.traded / self.seen if series else 0.0
+
+    def paid(self, token: str, amount: float, timestamp: int) -> float | None:
+        """What a payment of `amount` raw units of `token` amounts to, in native
+        coins. None when it would be more than all of that token's own trading:
+        a single dust trade can give any worthless token any price."""
+        coins = self.value(token, amount, timestamp)
+        if coins is None or self.is_money(token) or coins <= self.support(token):
+            return coins
+        return None
 
     def usd(self, coins: float | None) -> float | None:
         return None if coins is None or self.usd_per_native is None else coins * self.usd_per_native
@@ -112,7 +133,9 @@ async def appraise(rpc: EvmRpc, tape: Tape, book: PoolBook, *, native_symbol: st
     hubs = await describe_tokens(rpc, ranking[:_HUBS])
 
     wrapped = await _find_wrapped_coin(rpc, ranking[:_COIN_CANDIDATES], hubs)
-    money = Money(wrapped=wrapped, native_symbol=native_symbol or _unwrapped_name(hubs, wrapped))
+    money = Money(
+        wrapped=wrapped, native_symbol=native_symbol or _unwrapped_name(hubs, wrapped), seen=max(tape.coverage, 1e-6)
+    )
     dollars = [t for t in ranking[:_HUBS] if t != wrapped and _DOLLAR.search(hubs[t].symbol)]
     _price_everything(money, tape, book, trades, [*dollars, *(t for t in ranking if t != wrapped and t not in dollars)])
     _settle_on_dollar(money, dollars, hubs, activity)
@@ -155,16 +178,20 @@ def _price_series(
 ) -> PriceSeries | None:
     """The price in each window comes from the pool where most money traded in it."""
     seen: dict[str, dict[int, list[tuple[float, float]]]] = {}  # pool -> window -> (price, coins traded)
+    volumes: dict[str, float] = {}
     for pool in pools:
-        by_window = {}
-        for index, swaps in trades[pool.id].items():
-            quote_price = money.raw_price(pool.other(token), tape.windows[index].timestamp)
-            if quote_price is None:
-                break
-            by_window[index] = [_priced(swap, token == pool.token0, quote_price) for swap in swaps]
+        quote, is_first = pool.other(token), token == pool.token0
+        if money.raw_price(quote, 0) is None:
+            continue
+        by_window = {
+            index: points
+            for index, swaps in trades[pool.id].items()
+            if (points := _priced(money, swaps, quote, is_first, tape.windows[index].timestamp))
+        }
         if by_window:
             seen[pool.id] = by_window
-    volumes = {pool: sum(coins for points in windows.values() for _, coins in points) for pool, windows in seen.items()}
+            volume = sum(coins for points in by_window.values() for _, coins in points)
+            volumes[pool.id] = volume if money.is_native(quote) else min(volume, money.support(quote))
     total = sum(volumes.values())
     if not total:
         return None
@@ -173,8 +200,9 @@ def _price_series(
     for pool_id, windows in seen.items():
         if volumes[pool_id] < _MARGINAL_POOL * total:
             continue
+        credit = volumes[pool_id] / sum(coins for points in windows.values() for _, coins in points)
         for index, points in windows.items():
-            coins = sum(weight for _, weight in points)
+            coins = credit * sum(weight for _, weight in points)
             traded[index] += coins
             if coins > best.get(index, (0.0, 0.0))[0]:
                 best[index] = (coins, _weighted_median(points))
@@ -188,10 +216,18 @@ def _price_series(
     )
 
 
-def _priced(swap: Swap, is_first: bool, quote_price: float) -> tuple[float, float]:
-    spot = swap.price_1_per_0 or 0.0
-    quote_amount = swap.amount1 if is_first else swap.amount0
-    return (spot if is_first else 1 / spot) * quote_price, abs(quote_amount) * quote_price / ONE_COIN
+def _priced(
+    money: Money, swaps: Iterable[Swap], quote: str, is_first: bool, timestamp: int
+) -> list[tuple[float, float]]:
+    """(price, coins traded) of each swap whose payment can be valued."""
+    quote_price = money.raw_price(quote, timestamp) or 0.0
+    points = []
+    for swap in swaps:
+        spot = swap.price_1_per_0 or 0.0
+        coins = money.paid(quote, abs(swap.amount1 if is_first else swap.amount0), timestamp)
+        if coins:
+            points.append(((spot if is_first else 1 / spot) * quote_price, coins))
+    return points
 
 
 def _weighted_median(points: list[tuple[float, float]]) -> float:

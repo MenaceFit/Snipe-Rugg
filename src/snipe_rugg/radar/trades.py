@@ -326,12 +326,12 @@ class _Reader:
             for token, amount, quote_amount in sides:
                 if self._money.is_money(token):
                     continue
-                quote_price = self._money.raw_price(pool.other(token), timestamp)
-                if quote_price is None:
+                coins = self._money.paid(pool.other(token), abs(quote_amount), timestamp)
+                if coins is None:
                     continue
                 leg = legs.setdefault(token, _Leg())
                 leg.tokens += amount
-                leg.coins += quote_amount * quote_price / ONE_COIN
+                leg.coins += coins if quote_amount > 0 else -coins
         return legs
 
 

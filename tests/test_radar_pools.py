@@ -72,6 +72,58 @@ async def test_a_v4_pool_is_retried_on_a_simpler_trade_when_the_first_is_ambiguo
     assert pool in book.pools
 
 
+async def test_the_middle_of_a_v4_route_is_not_mistaken_for_the_native_coin() -> None:
+    """coin -> USDC -> token: USDC never moves, so the second pool looks like a
+    coin/token one, and would make a dollar worth a million times too much."""
+    market = FakeMarket(head=10 * HOUR)
+    token = market.token("RUN")
+    first, second = market.pool(USDC, ZERO_ADDRESS, kind="v4"), market.pool(token, USDC, kind="v4")
+    assert market.pools[second][0] == USDC
+    market.v4_route(addr(1), [ZERO_ADDRESS, USDC, token], [first, second], [1, 3000, 500], block=10)
+    book = PoolBook(market.rpc())
+    await book.learn_from_swaps(parse_swaps(market.node.logs))
+    assert book.pools == {}  # nothing in this transaction tells
+
+    market.buy(addr(2), first, USDC, amount=3000, spend=1, block=20)
+    book = PoolBook(market.rpc())
+    await book.learn_from_swaps(parse_swaps(market.node.logs))
+    assert (book.pools[first].token0, book.pools[first].token1) == (ZERO_ADDRESS, USDC)
+    assert (book.pools[second].token0, book.pools[second].token1) == (USDC, token)
+
+
+async def test_a_route_is_understood_once_its_other_pool_is_known_whatever_the_order() -> None:
+    market = FakeMarket(head=10 * HOUR)
+    token = market.token("RUN")
+    first, second = market.pool(USDC, ZERO_ADDRESS, kind="v4"), market.pool(token, USDC, kind="v4")
+    route = market.v4_route(addr(1), [ZERO_ADDRESS, USDC, token], [first, second], [1, 3000, 500], block=10)
+    direct = market.buy(addr(2), first, USDC, amount=3000, spend=1, block=20)
+    for order in ([route, direct], [direct, route]):
+        book = PoolBook(market.rpc())
+        await book.learn_from_receipts({tx: market.node.receipts[tx] for tx in order})
+        pairs = {pool.id: (pool.token0, pool.token1) for pool in book.pools.values()}
+        assert pairs == {first: (ZERO_ADDRESS, USDC), second: (USDC, token)}
+
+
+async def test_a_price_carries_no_further_than_the_trading_behind_it() -> None:
+    """One dust trade can give a worthless token any price. A pool paying with
+    that token must not pass for the richest market of the chain."""
+    market = FakeMarket(head=10 * HOUR)
+    scam, token = market.token("SCAM"), market.token("RUN")
+    real, poisoned = market.pool(token), market.pool(token, scam)
+    market.buy(addr(1), market.pool(scam), scam, amount=1e-6, spend=1e-3, block=5)  # 1000 coins apiece
+    for i in range(3):  # with many pools, it gets its price before the others
+        market.buy(addr(1), market.pool(market.token(f"T{i}"), scam), scam, amount=1, spend=1, block=6)
+    for hour in range(10):
+        market.buy(addr(1), real, token, amount=1000, spend=1, block=hour * HOUR + 10)
+        market.buy(addr(1), poisoned, token, amount=1000, spend=5000, block=hour * HOUR + 11)
+    money, _, _ = await _money(market)
+    at = market.node.time_of(5 * HOUR)
+    assert money.value(token, raw(token, 1000), at) == pytest.approx(1, rel=0.01)
+    assert money.paid(scam, raw(scam, 5000), at) is None
+    assert money.paid(token, raw(token, 2000), at) == pytest.approx(2, rel=0.01)
+    assert money.paid(WETH, raw(WETH, 10**6), at) == pytest.approx(10**6)
+
+
 async def test_prices_are_expressed_in_the_native_coin_through_any_path() -> None:
     market = FakeMarket(head=10 * HOUR)
     platform, meme, stable_meme = market.token("PLAT"), market.token("MEME"), market.token("SMEME")

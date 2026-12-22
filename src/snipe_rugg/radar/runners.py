@@ -28,7 +28,7 @@ from snipe_rugg.radar.tape import DAY, Tape, record_tape
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["Hunt", "RadarSettings", "Runner", "hunt_runners"]
+__all__ = ["Candidate", "Hunt", "RadarSettings", "Runner", "hunt_runners", "survey"]
 
 _MIN_SWAPS_SEEN = 5
 _MIN_POOL_SWAPS = 3
@@ -87,12 +87,17 @@ class Hunt:
 
 
 @dataclass(slots=True)
-class _Candidate:
+class Candidate:
+    """A token that climbed, or is new, as far as the samples tell."""
+
     info: TokenInfo
     path: list[tuple[int, float]]
     """(window index, price), as sampled."""
     is_new: bool
     born_block: int | None = None
+    promise: float = 1.0
+    """Estimated climb: the one sampled, or for a new token already high when
+    first sampled, its value against what launches usually start from there."""
 
     @property
     def peak(self) -> tuple[int, float]:
@@ -119,22 +124,12 @@ async def hunt_runners(
 ) -> Hunt:
     """`report` receives a line at each step, for whoever is waiting."""
     settings = settings or RadarSettings()
-    report("sampling recent trades")
-    tape = await record_tape(
-        rpc, clock, lookback=settings.lookback_days * DAY, samples=settings.samples, until=until
-    )
-    report(f"{tape.swap_count:,} trades sampled ({tape.coverage:.0%} of the period); identifying pools")
-    book = PoolBook(rpc)
-    await book.learn_from_swaps((swap for window in tape.windows for swap in window.swaps), min_swaps=_MIN_POOL_SWAPS)
-    money = await appraise(rpc, tape, book, native_symbol=native_symbol)
-    hunt = Hunt(tape, money, book)
-
-    report(f"{len(book.pools)} pools; looking for tokens that took off")
-    candidates = (await _candidates(rpc, hunt))[: settings.max_candidates]
+    hunt, candidates = await survey(rpc, clock, settings, until=until, native_symbol=native_symbol, report=report)
+    candidates = candidates[: settings.max_candidates]
     report(f"{hunt.tokens_seen} tokens, {hunt.new_tokens} of them new; reading {len(candidates)} in full")
     gate = asyncio.Semaphore(4)
 
-    async def investigate(candidate: _Candidate) -> Runner | None:
+    async def investigate(candidate: Candidate) -> Runner | None:
         async with gate:
             try:
                 return await _investigate(rpc, hunt, candidate, settings)
@@ -148,17 +143,42 @@ async def hunt_runners(
     return hunt
 
 
+async def survey(
+    rpc: EvmRpc,
+    clock: BlockClock,
+    settings: RadarSettings,
+    *,
+    until: int | None = None,
+    native_symbol: str | None = None,
+    report: Callable[[str], None] = lambda step: None,
+) -> tuple[Hunt, list[Candidate]]:
+    """The cheap half of a hunt: the chain's trading as sampled, and the tokens
+    that deserve to be read in full, most promising first."""
+    report("sampling recent trades")
+    tape = await record_tape(
+        rpc, clock, lookback=settings.lookback_days * DAY, samples=settings.samples, until=until
+    )
+    report(f"{tape.swap_count:,} trades sampled ({tape.coverage:.0%} of the period); identifying pools")
+    book = PoolBook(rpc)
+    await book.learn_from_swaps((swap for window in tape.windows for swap in window.swaps), min_swaps=_MIN_POOL_SWAPS)
+    money = await appraise(rpc, tape, book, native_symbol=native_symbol)
+    hunt = Hunt(tape, money, book)
+
+    report(f"{len(book.pools)} pools; looking for tokens that took off")
+    return hunt, await _candidates(rpc, hunt)
+
+
 # -- which tokens deserve a closer look ------------------------------------------------
 
 
-async def _candidates(rpc: EvmRpc, hunt: Hunt) -> list[_Candidate]:
+async def _candidates(rpc: EvmRpc, hunt: Hunt) -> list[Candidate]:
     seen = _swaps_per_token(hunt)
     tokens = [t for t, swaps in seen.items() if swaps >= _MIN_SWAPS_SEEN and t in hunt.money.series and not hunt.money.is_money(t)]
     hunt.tokens_seen = len(tokens)
     infos = await describe_tokens(rpc, tokens)
     paths = {t: _path(hunt, t) for t in tokens}
     is_new = await _newcomers(rpc, hunt.tape, {t: paths[t][0][0] for t in tokens})
-    candidates = [_Candidate(infos[t], paths[t], is_new[t]) for t in tokens]
+    candidates = [Candidate(infos[t], paths[t], is_new[t]) for t in tokens]
     new = [c for c in candidates if c.is_new]
     hunt.new_tokens = len(new)
 
@@ -167,12 +187,11 @@ async def _candidates(rpc: EvmRpc, hunt: Hunt) -> list[_Candidate]:
     # so being worth many times the usual is what makes such a token worth reading.
     usual = statistics.quantiles([_value(c.info, c.path[0][1]) for c in new], n=4)[0] if len(new) > 3 else 0.0
 
-    def promise(c: _Candidate) -> float:
+    for c in candidates:
         above_usual = _value(c.info, c.peak[1]) / usual if c.is_new and usual > 0 else 1.0
-        return max(c.multiple, above_usual)
-
+        c.promise = max(c.multiple, above_usual)
     promising = [c for c in candidates if c.is_new or c.multiple >= _RISING_ON_TAPE]
-    return sorted(promising, key=lambda c: (c.multiple >= _RISING_ON_TAPE, promise(c)), reverse=True)
+    return sorted(promising, key=lambda c: (c.multiple >= _RISING_ON_TAPE, c.promise), reverse=True)
 
 
 def _swaps_per_token(hunt: Hunt) -> Counter[str]:
@@ -215,7 +234,7 @@ def _creates(transfer: Transfer | None, token: TokenInfo) -> bool:
 # -- the closer look ---------------------------------------------------------------------
 
 
-async def _investigate(rpc: EvmRpc, hunt: Hunt, candidate: _Candidate, settings: RadarSettings) -> Runner | None:
+async def _investigate(rpc: EvmRpc, hunt: Hunt, candidate: Candidate, settings: RadarSettings) -> Runner | None:
     tape, token = hunt.tape, candidate.info.address
     trading = await _read_beginnings(rpc, hunt, candidate, settings)
     prices = [price for _, price in trading.prices]
@@ -268,7 +287,7 @@ async def _investigate(rpc: EvmRpc, hunt: Hunt, candidate: _Candidate, settings:
 
 
 async def _peak_between_samples(
-    rpc: EvmRpc, hunt: Hunt, candidate: _Candidate, trading: EarlyTrading
+    rpc: EvmRpc, hunt: Hunt, candidate: Candidate, trading: EarlyTrading
 ) -> tuple[int, float]:
     """The samples only bracket the top; every trade between them shows it."""
     windows, index = hunt.tape.windows, candidate.peak[0]
@@ -289,7 +308,7 @@ async def _peak_between_samples(
 
 
 async def _read_beginnings(
-    rpc: EvmRpc, hunt: Hunt, candidate: _Candidate, settings: RadarSettings
+    rpc: EvmRpc, hunt: Hunt, candidate: Candidate, settings: RadarSettings
 ) -> EarlyTrading:
     """Every trade from the token's birth, or some hours before it took off, to
     the moment its price had left the "early" zone for good."""
@@ -327,7 +346,7 @@ async def _read_beginnings(
     return trading
 
 
-def _end_of_the_early_zone(tape: Tape, candidate: _Candidate, settings: RadarSettings) -> int:
+def _end_of_the_early_zone(tape: Tape, candidate: Candidate, settings: RadarSettings) -> int:
     peak_index, peak_price = candidate.peak
     ceiling = peak_price / settings.early_factor
     still_low = [index for index, price in candidate.path if index <= peak_index and price <= ceiling]

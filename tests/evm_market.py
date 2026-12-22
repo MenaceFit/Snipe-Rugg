@@ -111,6 +111,24 @@ class FakeMarket:
         self.node.seal_receipt(tx, sender=sender or trader, to=ROUTER, value=money if native and buying else 0)
         return tx
 
+    def v4_route(self, trader: str, path: list[str], pools: list[str], amounts: list[float], *, block: int) -> str:
+        """One purchase through several V4 pools. What a hop pays out, the next one
+        takes in, so only both ends of the route move: the middle leaves no transfer."""
+        tx = tx_hash(next(self._transactions))
+        quantities = [raw(token, amount) for token, amount in zip(path, amounts, strict=True)]
+        native = path[0] == abi.ZERO_ADDRESS
+        if not native:
+            self.node.add_transfer(
+                token=path[0], sender=trader, recipient=POOL_MANAGER, amount=quantities[0], block=block, tx=tx
+            )
+        self.transfer(path[-1], POOL_MANAGER, trader, amount=amounts[-1], block=block, tx=tx)
+        for i, pool in enumerate(pools):
+            token0, token1, _ = self.pools[pool]
+            into_pool = {path[i]: quantities[i], path[i + 1]: -quantities[i + 1]}
+            self._swap_log(pool, "v4", into_pool[token0], into_pool[token1], block, tx)
+        self.node.seal_receipt(tx, sender=trader, to=ROUTER, value=quantities[0] if native else 0)
+        return tx
+
     def _swap_log(self, pool: str, kind: str, in0: int, in1: int, block: int, tx: str) -> None:
         price = abi.encode_uint(int(math.sqrt(abs(in1) / abs(in0)) * 2**96))
         rest = abi.encode_uint(10**20) + signed_word(0)

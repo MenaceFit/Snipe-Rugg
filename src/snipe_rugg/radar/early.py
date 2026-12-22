@@ -273,16 +273,17 @@ def _add_swaps(
         amount, quote_amount = (swap.amount0, swap.amount1) if is_first else (swap.amount1, swap.amount0)
         timestamp = swap.timestamp or time_of(swap.block)
         quote_price = money.raw_price(pool.other(token), timestamp)
+        coins = money.paid(pool.other(token), abs(quote_amount), timestamp)
         spot = swap.price_1_per_0
-        if quote_price is None or not spot:
+        if quote_price is None or coins is None or not spot:
             continue
         result.prices.append((swap.block, (spot if is_first else 1 / spot) * quote_price))
-        result.volume += abs(quote_amount) * quote_price / ONE_COIN
+        result.volume += coins
         known = transactions.get(swap.tx_hash)
         if known is not None:
             known.traded = True
             known.tokens_in += amount
-            known.coins_in += quote_amount * quote_price / ONE_COIN
+            known.coins_in += coins if quote_amount > 0 else -coins
 
 
 def _balance_changes(transaction: _Transaction) -> Counter[str]:
