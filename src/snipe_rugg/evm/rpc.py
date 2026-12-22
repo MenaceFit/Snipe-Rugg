@@ -415,7 +415,7 @@ class EvmRpc:
     # -- batches ----------------------------------------------------------------
 
     async def batch(
-        self, calls: Sequence[tuple[str, list[Any]]], *, concurrency: int = 3, old_state: bool = False
+        self, calls: Sequence[tuple[str, list[Any]]], *, concurrency: int = 6, old_state: bool = False
     ) -> list[Any]:
         """Results in call order; None for an item the node kept refusing.
         `old_state`: the calls read state as of old blocks, which many nodes drop."""

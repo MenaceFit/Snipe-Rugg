@@ -9,7 +9,7 @@ from snipe_rugg.evm.rpc import EvmRpc
 from snipe_rugg.radar.money import Money, appraise
 from snipe_rugg.radar.pools import PoolBook
 from snipe_rugg.radar.tape import Tape, record_tape
-from snipe_rugg.radar.trades import WalletRecord, read_records
+from snipe_rugg.radar.trades import WalletRecord, read_ledger
 from tests.evm_market import USDC, WETH, FakeMarket, raw
 from tests.evm_node import addr
 
@@ -35,7 +35,7 @@ async def _survey(rpc: EvmRpc) -> tuple[PoolBook, Money, Tape]:
 async def _records(market: FakeMarket, *wallets: str, **options: object) -> dict[str, WalletRecord]:
     rpc = market.rpc()
     book, money, tape = await _survey(rpc)
-    return await read_records(rpc, book, money, tape, list(wallets), **options)
+    return (await read_ledger(rpc, book, money, tape, list(wallets), **options)).records
 
 
 async def test_a_closed_position_gives_its_real_profit() -> None:
@@ -136,6 +136,46 @@ async def test_a_purchase_somebody_else_made_for_the_wallet_is_not_its_own() -> 
     record = (await _records(market, ALICE))[ALICE]
     assert record.positions == []
     assert [m.other for m in record.movements] == [BOB]
+
+
+async def test_a_wallet_that_always_buys_through_a_service_is_judged_on_it() -> None:
+    """Trading bots and relayers send the transaction; the wallet still sells for itself."""
+    market = _market()
+    for i in range(4):
+        token = market.token(f"T{i}")
+        pool = market.pool(token)
+        market.buy(ALICE, pool, token, amount=1000, spend=1, block=DAY + HOUR + i, sender=addr(0xB07))
+        market.sell(ALICE, pool, token, amount=1000, receive=3, block=DAY + 2 * HOUR + i)
+    record = (await _records(market, ALICE))[ALICE]
+    assert (record.wins, record.losses, record.tokens_bought) == (4, 0, 4)
+    assert record.movements == []
+
+
+async def test_baits_stay_out_of_an_active_wallets_record() -> None:
+    market = _market()
+    for i in range(6):
+        token = market.token(f"T{i}")
+        pool = market.pool(token)
+        own = i % 2 == 0
+        market.buy(ALICE, pool, token, amount=1000, spend=1, block=DAY + HOUR + i, sender=None if own else BOB)
+        if own:
+            market.sell(ALICE, pool, token, amount=1000, receive=3, block=DAY + 2 * HOUR + i)
+    record = (await _records(market, ALICE))[ALICE]
+    assert (record.wins, record.tokens_bought) == (3, 3)
+    assert len(record.movements) == 3
+
+
+async def test_with_too_much_to_read_the_calmest_wallets_are_read_first() -> None:
+    market = _market()
+    token = market.token("RUN")
+    pool = market.pool(token)
+    for i in range(40):
+        market.buy(BOB, pool, token, amount=10, spend=0.1, block=DAY + HOUR + i * 20)
+    for i in range(20):
+        market.buy(ALICE, pool, token, amount=10, spend=0.1, block=DAY + HOUR + i)
+    records = await _records(market, BOB, ALICE, max_receipts=50)
+    assert (records[BOB].not_read, records[ALICE].not_read) == (True, False)
+    assert records[ALICE].tokens_bought == 1
 
 
 async def test_paying_in_dollars_through_a_relayer_is_still_a_purchase() -> None:

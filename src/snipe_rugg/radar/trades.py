@@ -34,6 +34,8 @@ _LOOSE_CHANGE = 0.02
 """Transfer taxes and rounding leave small gaps between what was bought and sold."""
 _ABSORBABLE = 0.25
 """Share of a day's trading a holder could plausibly sell into."""
+_USUAL_SERVICE = 3
+"""Purchases made through somebody else before it looks like the wallet's way of trading."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -46,6 +48,8 @@ class Trade:
     """None: a sale whose proceeds left no trace (native coins paid by a launch curve)."""
     timestamp: int
     tx_hash: str
+    buyer: str = ""
+    """Who sent the transaction, when neither the wallet nor its money did."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -133,21 +137,27 @@ class WalletRecord:
         return sum(p.buys > 0 for p in self.positions)
 
 
-async def read_records(
+@dataclass(slots=True)
+class Ledger:
+    records: dict[str, WalletRecord] = field(default_factory=dict)
+    transfers: list[Transfer] = field(default_factory=list)
+    """Every token transfer to or from these wallets, money included."""
+
+
+async def read_ledger(
     rpc: EvmRpc,
     book: PoolBook,
     money: Money,
     tape: Tape,
     wallets: Sequence[str],
     *,
-    max_transactions: int = 400,
+    max_transactions: int = 300,
     max_receipts: int = 5_000,
     max_calls: int = 400,
     dead_after: int = DAY,
-) -> dict[str, WalletRecord]:
+) -> Ledger:
     """The record of each wallet over the tape's period, or as much of its end as
-    `max_calls` log queries can cover. Wallets come in order of interest: the
-    first ones are read in full before the others."""
+    `max_calls` log queries can cover."""
     end = tape.end.number
     affordable = max_calls * rpc.log_span // 2
     from_block = max(tape.start.number, end - affordable + 1)
@@ -162,9 +172,11 @@ async def read_records(
         blocks[t.tx_hash] = t.block
         for wallet in {t.sender, t.recipient} & records.keys():
             hashes[wallet].append(t.tx_hash)
+    # Calmest first: the budget then covers the most wallets, and the most human ones.
     wanted: dict[str, None] = {}
-    for wallet, record in records.items():
-        own = list(dict.fromkeys(hashes[wallet]))
+    unique = {wallet: list(dict.fromkeys(hashes[wallet])) for wallet in records}
+    for wallet, own in sorted(unique.items(), key=lambda item: len(item[1])):
+        record = records[wallet]
         record.transactions = len(own)
         record.too_busy = len(own) > max_transactions
         record.not_read = not record.too_busy and len(wanted) + len(own) > max_receipts
@@ -186,8 +198,9 @@ async def read_records(
         for movement in movements:
             records[movement.wallet].movements.append(movement)
     for record in records.values():
+        _set_baits_apart(record)
         record.positions = _positions(record, money, tape, dead_after)
-    return records
+    return Ledger(records, transfers)
 
 
 async def _transfers_of(rpc: EvmRpc, wallets: Sequence[str], from_block: int, to_block: int) -> list[Transfer]:
@@ -256,10 +269,15 @@ class _Reader:
                 leg = legs.get(token)
                 tx = receipt["transactionHash"]
 
-                def trade(coins: float | None, amount: int = amount, token: str = token, tx: str = tx) -> None:
-                    trades.append(Trade(wallet, token, amount > 0, abs(amount), coins, timestamp, tx))  # noqa: B023
+                buyer = "" if acted else _sender(receipt)
 
-                if leg and leg.tokens < 0 < amount and leg.coins > 0 and acted:
+                def trade(
+                    coins: float | None, amount: int = amount, token: str = token, tx: str = tx, buyer: str = buyer
+                ) -> None:
+                    buyer = buyer if amount > 0 else ""
+                    trades.append(Trade(wallet, token, amount > 0, abs(amount), coins, timestamp, tx, buyer))  # noqa: B023
+
+                if leg and leg.tokens < 0 < amount and leg.coins > 0:
                     trade(leg.coins * min(1.0, amount / -leg.tokens))
                 elif leg and amount < 0 < leg.tokens and leg.coins < 0:
                     trade(-leg.coins * min(1.0, -amount / leg.tokens))
@@ -270,8 +288,7 @@ class _Reader:
                 elif leg is None and amount < 0 and _sender(receipt) == wallet and _callee(receipt) != token:
                     trade(None)
                 else:
-                    other = _counterpart(receipt, transfers, wallet, token, bought=leg is not None)
-                    movements.append(Movement(wallet, other, token, amount, timestamp, tx))
+                    movements.append(Movement(wallet, _other_end(transfers, wallet, token), token, amount, timestamp, tx))
         return trades, movements
 
     def _launches(self, receipt: dict[str, Any]) -> bool:
@@ -335,16 +352,24 @@ def _operated_by(receipt: dict[str, Any], wallet: str) -> bool:
     )
 
 
-def _counterpart(
-    receipt: dict[str, Any], transfers: list[Transfer], wallet: str, token: str, *, bought: bool
-) -> str:
-    """Who is behind a movement: whoever paid for the purchase, else the other end of the transfer."""
-    if bought:
-        return _sender(receipt)
+def _other_end(transfers: list[Transfer], wallet: str, token: str) -> str:
     for t in transfers:
         if t.token == token and wallet in (t.sender, t.recipient):
             return t.sender if t.recipient == wallet else t.recipient
-    return _sender(receipt)
+    return ""
+
+
+def _set_baits_apart(record: WalletRecord) -> None:
+    """Buying a token "to" a well-known wallet is a trap for those who copy it.
+    Unless that is how the wallet always buys (trading bots and relayers send
+    the transaction for their users), such purchases aren't its own."""
+    for_it = [t for t in record.trades if t.buyer]
+    by_itself = sum(t.is_buy and not t.buyer for t in record.trades)
+    sold = {t.token for t in record.trades if not t.is_buy}
+    if len(for_it) >= _USUAL_SERVICE and len(for_it) > by_itself and any(t.token in sold for t in for_it):
+        return
+    record.trades = [t for t in record.trades if not t.buyer]
+    record.movements += [Movement(t.wallet, t.buyer, t.token, t.amount, t.timestamp, t.tx_hash) for t in for_it]
 
 
 # -- positions -------------------------------------------------------------------------

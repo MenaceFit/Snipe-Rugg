@@ -1,0 +1,130 @@
+"""One chain, from raw logs to the wallets worth following."""
+from __future__ import annotations
+
+import logging
+import math
+import statistics
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+
+from snipe_rugg.evm.blocks import BlockClock
+from snipe_rugg.evm.rpc import EvmRpc, EvmRpcError
+from snipe_rugg.radar.clusters import Cluster, find_clusters, insider_reasons, is_person
+from snipe_rugg.radar.runners import Hunt, hunt_runners
+from snipe_rugg.radar.score import Hit, Score, collect_hits, score_wallet
+from snipe_rugg.radar.settings import RadarSettings
+from snipe_rugg.radar.trades import Ledger, WalletRecord, read_ledger
+
+logger = logging.getLogger(__name__)
+
+BOT, INSIDER, SIDE_WALLET, SNIPER = "BOT-LIKE", "POSSIBLE INSIDER", "POSSIBLE SIDE WALLET", "SNIPER"
+_SNIPER_SECONDS = 5
+
+
+@dataclass(slots=True)
+class RankedWallet:
+    wallet: str
+    hits: list[Hit]
+    record: WalletRecord | None
+    grade: Score
+    labels: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    cluster: int | None = None
+    """Index in Scan.clusters."""
+
+    @property
+    def score(self) -> float:
+        return self.grade.total
+
+
+@dataclass(slots=True)
+class Scan:
+    hunt: Hunt
+    wallets: list[RankedWallet] = field(default_factory=list)
+    clusters: list[Cluster] = field(default_factory=list)
+    early_buyers: int = 0
+    contracts_skipped: int = 0
+    records_problem: str | None = None
+    """Why the wallets' full records could not be read, if so."""
+    requests: int = 0
+    seconds: float = 0.0
+
+
+async def scan_chain(
+    rpc: EvmRpc,
+    clock: BlockClock,
+    settings: RadarSettings | None = None,
+    *,
+    until: int | None = None,
+    native_symbol: str | None = None,
+    report: Callable[[str], None] = lambda step: None,
+) -> Scan:
+    settings = settings or RadarSettings()
+    started, requests = time.monotonic(), rpc.stats.requests
+    hunt = await hunt_runners(rpc, clock, settings, until=until, native_symbol=native_symbol, report=report)
+    scan = Scan(hunt)
+    hits = collect_hits(hunt, settings)
+    scan.early_buyers = len(hits)
+    if hits:
+        report(f"{len(hunt.runners)} runners, {len(hits)} early buyers; reading the best ones' full records")
+        wallets = await _people(rpc, scan, _by_promise(hits), settings.max_wallets)
+        ledger = await _ledger(rpc, scan, wallets)
+        report("looking for links between them")
+        scan.clusters = await find_clusters(rpc, hunt, wallets, ledger.transfers)
+        scan.wallets = _rank(scan, hits, wallets, ledger)
+    scan.requests = rpc.stats.requests - requests
+    scan.seconds = time.monotonic() - started
+    return scan
+
+
+def _by_promise(hits: dict[str, list[Hit]]) -> list[str]:
+    """Most runners first; then whoever left the most room to those behind."""
+    def promise(wallet: str) -> tuple[int, float]:
+        own = hits[wallet]
+        return len(own), sum(math.log2(max(1.0, h.copy_multiple)) for h in own)
+
+    return sorted(hits, key=promise, reverse=True)
+
+
+async def _people(rpc: EvmRpc, scan: Scan, wallets: Sequence[str], wanted: int) -> list[str]:
+    """Contracts that end up with tokens are vaults, bots or lockers: nobody to follow."""
+    people: list[str] = []
+    for start in range(0, len(wallets), wanted):
+        chunk = list(wallets[start : start + wanted])
+        codes = await rpc.get_codes(chunk)
+        found = [w for w in chunk if is_person(codes.get(w, "0x"))]
+        scan.contracts_skipped += len(chunk) - len(found)
+        people += found
+        if len(people) >= wanted:
+            break
+    return people[:wanted]
+
+
+async def _ledger(rpc: EvmRpc, scan: Scan, wallets: Sequence[str]) -> Ledger:
+    try:
+        return await read_ledger(rpc, scan.hunt.book, scan.hunt.money, scan.hunt.tape, wallets)
+    except EvmRpcError as exc:
+        logger.warning("records_unreadable", extra={"fields": {"error": str(exc)[:200]}})
+        scan.records_problem = str(exc)
+        return Ledger()
+
+
+def _rank(scan: Scan, hits: dict[str, list[Hit]], wallets: Sequence[str], ledger: Ledger) -> list[RankedWallet]:
+    cluster_of = {wallet: i for i, cluster in enumerate(scan.clusters) for wallet in cluster.wallets}
+    ranked = []
+    for wallet in wallets:
+        own, record = hits[wallet], ledger.records.get(wallet)
+        entry = RankedWallet(wallet, own, record, score_wallet(own, record, scan.hunt.money), cluster=cluster_of.get(wallet))
+        entry.reasons = insider_reasons(wallet, scan.hunt.runners, [h.runner for h in own])
+        if entry.reasons:
+            entry.labels.append(INSIDER)
+        if entry.cluster is not None:
+            entry.labels.append(SIDE_WALLET)
+            entry.reasons += scan.clusters[entry.cluster].reasons
+        if record is not None and record.too_busy:
+            entry.labels.append(BOT)
+        if statistics.median(h.seconds_after_first_trade for h in own) <= _SNIPER_SECONDS:
+            entry.labels.append(SNIPER)
+        ranked.append(entry)
+    return sorted(ranked, key=lambda w: w.score, reverse=True)

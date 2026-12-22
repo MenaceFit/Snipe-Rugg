@@ -23,3 +23,5 @@ class RadarSettings:
     max_candidates: int = 40
     max_runners: int = 20
     max_wallets: int = 80
+    copy_delay: float = 30.0
+    """Seconds someone copying a wallet is behind it."""
