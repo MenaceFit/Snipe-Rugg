@@ -91,12 +91,14 @@ async def test_mistakes_are_explained(group: RadarGroup, words: tuple[object, ..
     assert "ab" * 32 not in text
 
 
-async def test_one_search_at_a_time(group: RadarGroup) -> None:
-    """Free nodes serve one scan well, and five badly."""
-    first = asyncio.create_task(_ask(group, "scan", "ink"))
-    await asyncio.sleep(0)
-    while not group.answers.is_searching:
-        await asyncio.sleep(0)
-    assert "already running" in await _ask(group, "hot")
-    assert "3 runners" in await first
-    assert "already running" not in await _ask(group, "hot")
+async def test_searches_take_turns(group: RadarGroup) -> None:
+    """Free nodes serve one search well, and several badly."""
+    radar = group.answers.radar
+    async with radar.search:  # the autopilot's, say
+        waiting = asyncio.create_task(_ask(group, "scan", "ink"))
+        while not group.answers.is_somebody_waiting:
+            await asyncio.sleep(0)
+        assert "ask again in a few minutes" in await _ask(group, "hot")
+        assert not waiting.done()
+    assert "3 runners" in await waiting
+    assert "chain" in await _ask(group, "hot")

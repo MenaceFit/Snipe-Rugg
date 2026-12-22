@@ -13,8 +13,9 @@ from snipe_rugg.evm.tokens import TokenInfo
 from snipe_rugg.radar.desk import Kind, Signal
 from snipe_rugg.radar.money import Money
 from snipe_rugg.radar.safety import Level, Safety
+from snipe_rugg.radar.scan import Scan
 from snipe_rugg.radar.store import WalletReport
-from snipe_rugg.radar.text import ago, dollars, label, multiple, short, unit_price
+from snipe_rugg.radar.text import ago, count, dollars, label, multiple, short, unit_price
 
 _MAX_LINES = 10
 
@@ -89,13 +90,25 @@ def about_arrival(
     wallets = list(transactions)
     who = _who(wallets[0], names) if len(wallets) == 1 else f"{len(wallets)} wallets you follow"
     lines = [
-        f"{_who(wallet, names)}, {count} transaction{'s' * (count != 1)} so far there: {_record(reports.get(wallet))}"
-        for wallet, count in list(transactions.items())[:_MAX_LINES]
+        f"{_who(wallet, names)}, {count(sent, 'transaction')} so far there: {_record(reports.get(wallet))}"
+        for wallet, sent in list(transactions.items())[:_MAX_LINES]
     ]
     lines.append(f"Purchases there will be told from now on. To see what runs there: snipe-rugg scan {chain.key}")
     url = chain.address_url(wallets[0])
     links = (("Wallet", url),) if url and len(wallets) == 1 else ()
     return Alert(f"{who} started using {chain.name}", "\n".join(lines), links, strong=len(wallets) > 1)
+
+
+def about_round(scans: Sequence[tuple[Chain, Scan]], *, following: int) -> Alert:
+    """What a search over several chains gave."""
+    found = sum(len(scan.hunt.runners) for _, scan in scans)
+    lines = []
+    for chain, scan in sorted(scans, key=lambda entry: len(entry[1].hunt.runners), reverse=True):
+        best = max(scan.hunt.runners, key=lambda runner: runner.multiple, default=None)
+        what = f", the best {label(best.token.symbol)} {multiple(best.multiple)}" if best else ""
+        lines.append(f"{chain.name}: {count(len(scan.hunt.runners), 'runner')}{what}")
+    lines.append(f"Following {count(following, 'person', 'people')}.")
+    return Alert(f"{count(found, 'runner')} found on {count(len(scans), 'chain')}", "\n".join(lines))
 
 
 def about_noise(wallet: str, tokens: int, *, names: Mapping[str, str]) -> Alert:

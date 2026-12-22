@@ -12,8 +12,9 @@ from datetime import UTC, datetime, timedelta
 
 from snipe_rugg.chains.models import Chain
 from snipe_rugg.evm.rpc import EvmRpcError
-from snipe_rugg.radar.alerts import Alert
+from snipe_rugg.radar.alerts import Alert, about_round
 from snipe_rugg.radar.hot import MAJOR_CHAINS, Heat
+from snipe_rugg.radar.scan import Scan
 from snipe_rugg.radar.service import Radar
 from snipe_rugg.radar.watch import WatchSettings
 
@@ -33,6 +34,16 @@ class AutopilotSettings:
     """How many people to follow, with the wallets linked to them."""
 
 
+async def keep_going(job: Callable[[], Awaitable[None]], *, pause: float = 60) -> None:
+    """For work done beside something else: what goes wrong is logged, and tried again."""
+    while True:
+        try:
+            await job()
+        except Exception:
+            logger.exception("background_work_failed")
+        await asyncio.sleep(pause)
+
+
 class Autopilot:
     def __init__(
         self,
@@ -43,7 +54,7 @@ class Autopilot:
         *,
         report: Callable[[str], None] = lambda news: None,
     ) -> None:
-        self._radar = radar
+        self.radar = radar
         self._deliver = deliver
         self._settings = settings or AutopilotSettings()
         self._watch_settings = watch_settings
@@ -52,7 +63,7 @@ class Autopilot:
     async def run(self) -> None:
         """Until cancelled."""
         async with asyncio.TaskGroup() as tasks:
-            tasks.create_task(self._radar.watch(self._deliver, self._watch_settings, report=self._report).run())
+            tasks.create_task(self.radar.watch(self._deliver, self._watch_settings, report=self._report).run())
             tasks.create_task(self._go_round())
 
     async def _go_round(self) -> None:
@@ -68,33 +79,37 @@ class Autopilot:
     async def round(self) -> list[Chain]:
         """Returns the chains that were scanned."""
         self._report("looking for the chains that move")
-        ranking = await self._radar.hot(report=self._report)
-        scanned = []
+        async with self.radar.search:
+            ranking = await self.radar.hot(report=self._report)
+        scans: list[tuple[Chain, Scan]] = []
         for chain in await self._worth_a_scan(ranking.heats):
             try:
-                scan = await self._radar.scan(chain, report=lambda step, name=chain.name: self._report(f"{name}: {step}"))  # type: ignore[misc]
+                async with self.radar.search:
+                    scan = await self.radar.scan(chain, report=lambda step, name=chain.name: self._report(f"{name}: {step}"))  # type: ignore[misc]
             except EvmRpcError as exc:
                 self._report(f"{chain.name}: its nodes did not follow ({str(exc)[:150]})")
             except Exception as exc:
                 logger.exception("autopilot_scan_failed", extra={"fields": {"chain": chain.key}})
                 self._report(f"{chain.key}: the scan failed ({type(exc).__name__}), see the log")
             else:
-                scanned.append(chain)
+                scans.append((chain, scan))
                 self._report(f"{chain.name}: {len(scan.hunt.runners)} runners, {scan.early_buyers} early buyers")
-        chosen = await self._radar.store.follow_best(self._settings.follow)
+        chosen = await self.radar.store.follow_best(self._settings.follow)
         self._report(f"following the {len(chosen)} best people found so far" if chosen else "nobody worth following yet")
-        return scanned
+        if scans:
+            await self._deliver(about_round(scans, following=len(chosen)))
+        return [chain for chain, _ in scans]
 
     async def _worth_a_scan(self, heats: list[Heat]) -> list[Chain]:
         """The hottest ones, and those the followed wallets use, unless just scanned."""
         recently = datetime.now(UTC) - timedelta(hours=self._settings.rescan_hours)
-        done = {chain_id for chain_id, when in (await self._radar.store.last_scans()).items() if when > recently}
+        done = {chain_id for chain_id, when in (await self.radar.store.last_scans()).items() if when > recently}
         moving = [heat.chain for heat in heats if (heat.movers or heat.new_tokens) and heat.chain.chain_id not in done]
         hottest = moving[: self._settings.chains_per_round]
 
-        followed = {f.wallet for f in await self._radar.store.followed()}
+        followed = {f.wallet for f in await self.radar.store.followed()}
         present: Counter[int] = Counter()
-        for (wallet, chain_id), transactions in (await self._radar.store.presences()).items():
+        for (wallet, chain_id), transactions in (await self.radar.store.presences()).items():
             present[chain_id] += bool(transactions) and wallet in followed
         used = [
             heat.chain

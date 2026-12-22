@@ -21,6 +21,8 @@ from snipe_rugg.db.models import Token, TrackedWallet
 from snipe_rugg.decoder.models import NormalizedTrade
 from snipe_rugg.dev.models import DevRiskAssessment
 from snipe_rugg.launchpad.models import LaunchEvent
+from snipe_rugg.radar.alerts import Alert
+from snipe_rugg.radar.webhook import embed_of
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,10 @@ class DiscordAlertSink:
         wallet_label = (wallet.name or wallet.address) if wallet is not None else None
         embed = dev_risk_embed(assessment, wallet_label=wallet_label)
         return await self._send_embed(embed)
+
+    async def send_alert(self, alert: Alert) -> None:
+        """What the radar has to tell, from any EVM chain."""
+        await self._send_embed(discord.Embed.from_dict(embed_of(alert)))
 
     async def _send_embed(self, embed: discord.Embed) -> str | None:
         channel = self._client.get_channel(self._channel_id)

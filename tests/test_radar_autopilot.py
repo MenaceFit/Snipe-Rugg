@@ -10,7 +10,7 @@ import pytest
 from snipe_rugg.chains.registry import Registry
 from snipe_rugg.db.base import create_engine, create_session_factory, init_models
 from snipe_rugg.radar.alerts import Alert
-from snipe_rugg.radar.autopilot import Autopilot, AutopilotSettings
+from snipe_rugg.radar.autopilot import Autopilot, AutopilotSettings, keep_going
 from snipe_rugg.radar.service import Radar
 from snipe_rugg.radar.store import RadarStore
 from tests.evm_launches import SETTINGS, Launch, launch_market
@@ -65,6 +65,17 @@ async def test_a_round_scans_what_moves_and_follows_the_best(bench: Bench) -> No
     assert any("3 runners" in line for line in bench.news)
 
 
+async def test_each_round_is_summed_up(bench: Bench) -> None:
+    bench.chain("ink", 57073, runners=3)
+    await bench.autopilot().round()
+    [summary] = bench.alerts
+    assert summary.title == "3 runners found on 1 chain"
+    assert "Ink: 3 runners, the best RUN" in summary.text
+    assert "Following 1 person." in summary.text
+    await bench.autopilot().round()  # nothing new to scan
+    assert len(bench.alerts) == 1
+
+
 async def test_a_chain_scanned_lately_is_left_alone(bench: Bench) -> None:
     bench.chain("ink", 57073, runners=3)
     await bench.autopilot().round()
@@ -86,6 +97,18 @@ async def test_a_chain_that_fails_does_not_stop_the_round(bench: Bench, monkeypa
     assert [chain.key for chain in await bench.autopilot().round()] == ["ink"]
     assert any("sick" in line and "failed" in line for line in bench.news)
     assert await bench.store.followed()
+
+
+async def test_a_search_asked_by_somebody_goes_between_its_own(bench: Bench) -> None:
+    for number, key in enumerate(("ink", "soneium")):
+        bench.chain(key, 57073 + number, runners=1)
+    pilot = bench.autopilot()
+    round_ = asyncio.create_task(pilot.round())
+    while not any("reading" in line for line in bench.news):  # in the middle of the first scan
+        await asyncio.sleep(0)
+    async with asyncio.timeout(20), pilot.radar.search:
+        assert len(await bench.store.last_scans()) == 1
+    assert len(await round_) == 2
 
 
 async def test_the_chains_its_wallets_use_are_scanned_too(bench: Bench) -> None:
@@ -126,3 +149,23 @@ async def test_everything_runs_from_one_command(bench: Bench, monkeypatch: pytes
     finally:
         running.cancel()
         await asyncio.gather(running, return_exceptions=True)
+
+
+async def test_what_stops_starts_again() -> None:
+    """The bot it runs in has other things to do than to stop with it."""
+    starts: list[int] = []
+    enough = asyncio.Event()
+
+    async def job() -> None:
+        starts.append(1)
+        if len(starts) == 3:
+            enough.set()
+            await asyncio.sleep(60)
+        if len(starts) == 1:
+            raise RuntimeError("something nobody thought of")
+
+    running = asyncio.create_task(keep_going(job, pause=0))
+    async with asyncio.timeout(5):
+        await enough.wait()
+    running.cancel()
+    assert len(starts) == 3

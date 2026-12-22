@@ -1,27 +1,28 @@
-"""Full bot entrypoint: the composition root for all 8 phases (real-time
-ingestion, wallet tracking, launch/graduation tracking, dev-risk monitoring,
-the relationship graph, paper strategy engine, backtesting, and the execution
-adapter) plus Phase 9's on-demand top-trader/insider discovery. This is what
-actually satisfies spec section 152's success criteria end-to-end (add a
-wallet, see its activity, get an alert) — main.py stays the Phase-1-only
-demo it always was.
+"""The Discord bot, with everything behind it: the radar on EVM chains, and on Solana
+the live tracking of wallets and launches, creators' records, the graph of who
+funds whom, and the paper strategy.
 
-Only ever constructs execution/paper.py's PaperExecutionProvider — see
-docs/ARCHITECTURE.md's "Safety posture" for why live execution isn't
-reachable by running this module as it exists in this repository.
+Only ever builds execution/paper.py's PaperExecutionProvider: nothing here can
+spend money or sign anything (docs/ARCHITECTURE.md, "Safety posture").
 
-Requires DISCORD_TOKEN and DISCORD_ALERT_CHANNEL_ID; see .env.example.
+Needs DISCORD_TOKEN and DISCORD_ALERT_CHANNEL_ID (see .env.example):
 
-    python -m snipe_rugg.bot_main
+    snipe-rugg bot
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from functools import partial
 
+import discord
+import httpx
+
 from snipe_rugg.backtest.service import BacktestService
-from snipe_rugg.config import get_settings, solana_request_rate
+from snipe_rugg.chains.network import Network
+from snipe_rugg.chains.registry import USER_CHAINS_FILE, Registry
+from snipe_rugg.config import Settings, get_settings, solana_request_rate
 from snipe_rugg.core.dedup import InMemoryDeduplicator
 from snipe_rugg.core.event_bus import EventBus
 from snipe_rugg.core.topics import TOPIC_NEW_TRADE
@@ -50,12 +51,17 @@ from snipe_rugg.graph.service import GraphService
 from snipe_rugg.ingestion.gap_recovery import GapRecoveryService
 from snipe_rugg.ingestion.pipeline import TOPIC_NORMALIZED_EVENT, IngestionPipeline
 from snipe_rugg.launchpad.monitor import LaunchMonitor
-from snipe_rugg.logging_setup import configure_logging
 from snipe_rugg.providers.base import StreamingProvider
+from snipe_rugg.providers.errors import ProviderError
 from snipe_rugg.providers.helius_ws import HeliusWebSocketProvider
 from snipe_rugg.providers.manager import ProviderManager
 from snipe_rugg.providers.rpc_http import SolanaRpcHttpClient
 from snipe_rugg.providers.solana_ws import SolanaWebSocketProvider
+from snipe_rugg.radar.answers import Answers, Refused
+from snipe_rugg.radar.autopilot import Autopilot, AutopilotSettings, keep_going
+from snipe_rugg.radar.service import Radar
+from snipe_rugg.radar.store import RadarStore
+from snipe_rugg.radar.watch import WatchSettings
 from snipe_rugg.strategy.engine import StrategyEngine
 from snipe_rugg.strategy.models import StrategyConfig
 from snipe_rugg.tracking.keys import token_subscription_key, wallet_subscription_key
@@ -69,9 +75,9 @@ logger = logging.getLogger("snipe_rugg.bot_main")
 async def run() -> None:
     settings = get_settings()
     if not settings.discord_token:
-        raise RuntimeError("DISCORD_TOKEN is required to run the bot")
+        raise Refused("DISCORD_TOKEN is missing from the .env file: the README tells how to get one.")
     if not settings.discord_alert_channel_id:
-        raise RuntimeError("DISCORD_ALERT_CHANNEL_ID is required to run the bot")
+        raise Refused("DISCORD_ALERT_CHANNEL_ID is missing from the .env file: the number of the channel to write in.")
 
     engine = create_engine(settings.database_url or DEFAULT_SQLITE_URL)
     await init_models(engine)
@@ -86,6 +92,9 @@ async def run() -> None:
     bus = EventBus()
     pipeline = IngestionPipeline(deduplicator=InMemoryDeduplicator(), event_bus=bus)
     gap_recovery = GapRecoveryService(rpc, pipeline)
+
+    network = Network()
+    radar = Radar(network, Registry.load(USER_CHAINS_FILE), RadarStore(session_factory), chains_file=USER_CHAINS_FILE)
 
     dev_monitor = DevMonitorService(session_factory)
     strategy_config = StrategyConfig()
@@ -103,6 +112,8 @@ async def run() -> None:
         strategy_service=StrategyCommandService(session_factory=session_factory, config=strategy_config),
         backtest_service=BacktestCommandService(backtest_service=BacktestService(session_factory)),
         trader_service=TraderCommandService(dexscreener_client=dexscreener_client, analysis_service=trader_analysis_service),
+        radar=Answers(radar, progress=_note),
+        background=lambda: keep_going(_radar_work(radar, alert_sink, settings)),
     )
     alert_sink = DiscordAlertSink(bot, channel_id=settings.discord_alert_channel_id)
     wallet_tracker = WalletTracker(
@@ -135,7 +146,6 @@ async def run() -> None:
     manager.set_event_handler(pipeline.handle_raw_message)
     manager.add_reconnect_listener(on_reconnect)
 
-    await rpc.start()
     await pipeline.start()
     await manager.start()
 
@@ -150,31 +160,41 @@ async def run() -> None:
         await manager.subscribe_logs(mentions=[wallet.address], key=wallet_subscription_key(wallet.address))
     for token in tokens:
         await manager.subscribe_logs(mentions=[token.mint], key=token_subscription_key(token.mint))
-    # Where to resume from if the connection drops before a wallet's first live event.
-    starting_points = asyncio.create_task(gap_recovery.recover([w.address for w in wallets]))
+    first_contact = asyncio.create_task(_first_contact(rpc, gap_recovery, [w.address for w in wallets]))
     logger.info(
         "resumed_tracking", extra={"fields": {"wallet_count": len(wallets), "token_count": len(tokens)}}
     )
 
     try:
         await bot.start(settings.discord_token)
+    except discord.LoginFailure:
+        raise Refused("Discord refuses DISCORD_TOKEN: copy it again from the developer portal, page Bot.") from None
     finally:
-        starting_points.cancel()
+        first_contact.cancel()
         await pipeline.stop()
         await manager.stop()
         await rpc.stop()
         await dexscreener_client.aclose()
+        await network.aclose()
         await engine.dispose()
 
 
-def main() -> None:
-    settings = get_settings()
-    configure_logging(level=settings.log_level, fmt=settings.log_format)
+async def _first_contact(rpc: SolanaRpcHttpClient, gap_recovery: GapRecoveryService, wallets: list[str]) -> None:
+    """A Solana node that doesn't answer right now must not keep the bot from starting."""
     try:
-        asyncio.run(run())
-    except KeyboardInterrupt:
-        pass
+        await rpc.start()
+    except (httpx.HTTPError, ProviderError) as exc:
+        logger.error("solana_node_unreachable", extra={"fields": {"error": type(exc).__name__}})
+    # Where to resume from if the connection drops before a wallet's first live event.
+    await gap_recovery.recover(wallets)
 
 
-if __name__ == "__main__":
-    main()
+def _radar_work(radar: Radar, sink: DiscordAlertSink, settings: Settings) -> Callable[[], Awaitable[None]]:
+    watching = WatchSettings(major_chains=settings.radar_major_chains, only_strong=settings.radar_only_agreed)
+    if not settings.radar_autopilot:
+        return radar.watch(sink.send_alert, watching, report=_note).run
+    return Autopilot(radar, sink.send_alert, AutopilotSettings(follow=settings.radar_follow), watching, report=_note).run
+
+
+def _note(news: str) -> None:
+    logger.info("radar", extra={"fields": {"news": news}})

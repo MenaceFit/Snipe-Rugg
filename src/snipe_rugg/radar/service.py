@@ -1,6 +1,7 @@
 """Everything the radar can do, for the command line and the Discord bot alike."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -54,6 +55,8 @@ class Radar:
         self.registry = registry
         self.store = store
         self.settings = settings or RadarSettings()
+        self.search = asyncio.Lock()
+        """To be held while looking at whole chains: free nodes serve one search well, and several badly."""
         self._chains_file = chains_file
 
     @classmethod

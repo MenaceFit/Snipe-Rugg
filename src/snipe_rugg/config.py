@@ -1,9 +1,5 @@
-"""Runtime configuration, loaded from environment variables / .env (see .env.example).
-
-Only the Phase 1 real-time core's settings are load-bearing here; the rest default to
-empty/None so this module — and everything that only needs Solana connectivity —
-works standalone before the database, Discord bot, or market-data providers exist.
-"""
+"""Settings, from environment variables or a .env file (see .env.example). The radar
+needs none of them; the Discord bot needs its token and the channel to write in."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -18,7 +14,16 @@ class Settings(BaseSettings):
     discord_token: str = ""
     discord_alert_channel_id: int | None = None
     discord_webhook_url: str = ""
-    """Where `snipe-rugg watch` also sends its alerts; no bot is needed for that."""
+    """Where `snipe-rugg run` and `watch` also send their alerts; no bot is needed for that."""
+
+    # The radar inside the bot; on the command line, options say the same.
+    radar_autopilot: bool = True
+    """Look for chains, runners and wallets every few hours, and follow the best ones."""
+    radar_follow: int = 15
+    radar_only_agreed: bool = False
+    """Tell a purchase only when several of the people followed buy the same token."""
+    radar_major_chains: bool = False
+    """Follow the wallets on Ethereum, Base, BSC... too."""
 
     solana_rpc_http: str = "https://api.mainnet-beta.solana.com"
     solana_rpc_ws: str = "wss://api.mainnet-beta.solana.com"
@@ -33,14 +38,10 @@ class Settings(BaseSettings):
     helius_api_key: str = ""
 
     database_url: str = ""
-    redis_url: str = ""
+    """Left empty: a SQLite file in the current folder."""
 
-    pump_api_key: str = ""
-    dex_api_key: str = ""
-
-    environment: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
-    log_format: Literal["json", "console"] = "json"
+    log_format: Literal["json", "console"] = "console"
 
 
 PUBLIC_SOLANA_HOST = "api.mainnet-beta.solana.com"

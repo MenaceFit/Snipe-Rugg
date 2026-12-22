@@ -4,7 +4,9 @@ groups expose the right subcommands without needing a live Discord connection
 .sync() actually talks to Discord's API, which nothing here does)."""
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import discord
 
@@ -15,6 +17,7 @@ from snipe_rugg.discord_bot.bot import (
     TokenGroup,
     WalletGroup,
     WatchlistGroup,
+    build_bot,
     reply,
     report_command_error,
 )
@@ -69,6 +72,39 @@ def test_token_group_exposes_expected_subcommands():
     )
     names = {c.name for c in group.commands}
     assert names == {"trending", "traders"}
+
+
+def test_the_bot_mentions_nobody():
+    """Token names are chosen by strangers: one called @everyone must not wake a server up."""
+    nothing = dict.fromkeys(
+        ("wallet_service", "watchlist_service", "dev_service", "graph_service", "strategy_service", "backtest_service", "trader_service")
+    )
+    mentions = build_bot(**nothing).allowed_mentions  # type: ignore[arg-type]
+    assert mentions is not None
+    assert not (mentions.everyone or mentions.users or mentions.roles)
+
+
+async def test_background_work_waits_for_the_channels_to_be_known(monkeypatch):
+    """Before that, an alert would have nowhere to go."""
+    nothing = dict.fromkeys(
+        ("wallet_service", "watchlist_service", "dev_service", "graph_service", "strategy_service", "backtest_service", "trader_service")
+    )
+    steps: list[str] = []
+
+    async def work() -> None:
+        steps.append("work")
+
+    bot = build_bot(**nothing, background=work)  # type: ignore[arg-type]
+    ready = asyncio.Event()
+    monkeypatch.setattr(bot, "wait_until_ready", ready.wait)
+    monkeypatch.setattr(bot.tree, "sync", AsyncMock())
+    await bot.setup_hook()
+    await asyncio.sleep(0.01)
+    assert steps == []
+    ready.set()
+    await asyncio.sleep(0.01)
+    assert steps == ["work"]
+    await bot.close()
 
 
 class FakeInteraction:

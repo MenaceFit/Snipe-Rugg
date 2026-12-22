@@ -38,7 +38,7 @@ def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureF
 
     monkeypatch.setattr(cli.Radar, "open", opened)
     monkeypatch.chdir(tmp_path)
-    for name in ("DATABASE_URL", "DISCORD_WEBHOOK_URL"):
+    for name in ("DATABASE_URL", "DISCORD_WEBHOOK_URL", "DISCORD_TOKEN", "SOLANA_RPC_HTTP"):
         monkeypatch.delenv(name, raising=False)
 
     def typed(*words: str) -> tuple[int, str]:
@@ -119,6 +119,20 @@ def test_mistakes_are_explained_not_dumped(run: Run, words: tuple[str, ...], exp
     assert expected in text
     assert "Traceback" not in text
     assert "ab" * 32 not in text
+
+
+def test_the_doctor(run: Run) -> None:
+    code, text = run("doctor")
+    assert "memory" in text
+    assert "not set up" in text
+    assert code == 1  # no Solana node in this test
+    assert "PROBLEM" in text
+
+
+def test_the_bot_says_what_it_lacks(run: Run) -> None:
+    code, text = run("bot")
+    assert code == 1
+    assert "DISCORD_TOKEN is missing" in text
 
 
 def test_no_words_shows_where_to_start(run: Run) -> None:

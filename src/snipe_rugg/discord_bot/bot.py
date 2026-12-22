@@ -5,9 +5,11 @@ connection - this module is just the app_commands wiring on top of it.
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import io
 import logging
+from collections.abc import Awaitable, Callable
 
 import discord
 from discord import app_commands
@@ -189,9 +191,16 @@ class SnipeRuggBot(commands.Bot):
         backtest_service: BacktestCommandService,
         trader_service: TraderCommandService,
         radar: Answers | None = None,
+        background: Callable[[], Awaitable[None]] | None = None,
         intents: discord.Intents | None = None,
     ) -> None:
-        super().__init__(command_prefix="!", intents=intents or discord.Intents.default())
+        """`background`: work to start once connected, for as long as the bot runs."""
+        super().__init__(
+            command_prefix="!",
+            intents=intents or discord.Intents.default(),
+            # Token names are chosen by strangers: one called @everyone must not wake a server up.
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
         self._wallet_service = wallet_service
         self._watchlist_service = watchlist_service
         self._dev_service = dev_service
@@ -200,6 +209,8 @@ class SnipeRuggBot(commands.Bot):
         self._backtest_service = backtest_service
         self._trader_service = trader_service
         self._radar = radar
+        self._background = background
+        self._working: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.tree.add_command(WalletGroup(self._wallet_service, self._graph_service))
@@ -212,6 +223,17 @@ class SnipeRuggBot(commands.Bot):
             self.tree.add_command(RadarGroup(self._radar))
         self.tree.error(report_command_error)
         await self.tree.sync()
+        if self._background is not None:
+            self._working = asyncio.create_task(self._work(self._background))
+
+    async def _work(self, background: Callable[[], Awaitable[None]]) -> None:
+        await self.wait_until_ready()  # the channels are not known before
+        await background()
+
+    async def close(self) -> None:
+        if self._working is not None:
+            self._working.cancel()
+        await super().close()
 
 
 def build_bot(
@@ -224,6 +246,7 @@ def build_bot(
     backtest_service: BacktestCommandService,
     trader_service: TraderCommandService,
     radar: Answers | None = None,
+    background: Callable[[], Awaitable[None]] | None = None,
     intents: discord.Intents | None = None,
 ) -> SnipeRuggBot:
     return SnipeRuggBot(
@@ -235,5 +258,6 @@ def build_bot(
         backtest_service=backtest_service,
         trader_service=trader_service,
         radar=radar,
+        background=background,
         intents=intents,
     )

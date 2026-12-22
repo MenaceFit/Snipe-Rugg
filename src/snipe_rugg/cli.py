@@ -12,8 +12,10 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
+from snipe_rugg.chains.registry import USER_CHAINS_FILE
 from snipe_rugg.config import Settings
 from snipe_rugg.db.base import DEFAULT_SQLITE_URL
+from snipe_rugg.doctor import examine
 from snipe_rugg.logging_setup import configure_logging
 from snipe_rugg.radar.alerts import Alert
 from snipe_rugg.radar.answers import REFUSALS, Answers, Refused, explain
@@ -23,7 +25,6 @@ from snipe_rugg.radar.text import count
 from snipe_rugg.radar.watch import WatchSettings
 from snipe_rugg.radar.webhook import DiscordWebhook, WebhookError
 
-CHAINS_FILE = Path("snipe_rugg_chains.json")
 LOG_FILE = Path("snipe_rugg.log")
 
 _START = """\
@@ -95,6 +96,9 @@ def _parser() -> argparse.ArgumentParser:
     judge.add_argument("--count", type=int, default=20, help="how many people are chosen (20 by default)")
     chains = command("chains", _tell(lambda a, o: a.chains(refresh=o.refresh)), "The chains that can be scanned")
     chains.add_argument("--refresh", action="store_true", help="look for new chains and nodes (about ten minutes)")
+    command("doctor", _doctor, "Check that everything is in place: memory, nodes, Discord")
+    bot = commands.add_parser("bot", help="Start the Discord bot: the same commands in Discord, and Solana too")
+    bot.set_defaults(action=None)
     return parser
 
 
@@ -106,7 +110,10 @@ def main(words: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
     settings = Settings()
-    configure_logging(level="WARNING", fmt="console", file=LOG_FILE)
+    if options.action is None:  # the bot has nothing else to show than its log
+        configure_logging(level=settings.log_level, fmt=settings.log_format)
+    else:
+        configure_logging(level="WARNING", fmt="console", file=LOG_FILE)
     try:
         asyncio.run(_run(options, settings))
     except KeyboardInterrupt:
@@ -126,7 +133,11 @@ def prepare_terminal() -> None:
 
 
 async def _run(options: argparse.Namespace, settings: Settings) -> None:
-    async with Radar.open(settings.database_url or DEFAULT_SQLITE_URL, CHAINS_FILE) as radar:
+    if options.action is None:
+        from snipe_rugg.bot_main import run  # a slow import, only useful here
+
+        return await run()
+    async with Radar.open(settings.database_url or DEFAULT_SQLITE_URL, USER_CHAINS_FILE) as radar:
         await options.action(Answers(radar, progress=_progress()), options)
 
 
@@ -157,6 +168,14 @@ async def _run_alone(answers: Answers, options: argparse.Namespace) -> None:
     await Autopilot(answers.radar, _messenger(answers.radar), settings, report=_progress()).run()
 
 
+async def _doctor(answers: Answers, _options: argparse.Namespace) -> None:
+    checks = await examine(answers.radar, Settings())
+    words = {True: "ok", None: "-", False: "PROBLEM"}
+    print("\n".join(f"{words[check.ok]:8}{check.name}: {check.text}" for check in checks))
+    if any(check.ok is False for check in checks):
+        raise Refused("\nSomething needs your attention.")
+
+
 def _messenger(radar: Radar) -> Callable[[Alert], Awaitable[None]]:
     """Alerts go to the terminal, and to a Discord channel if one is set."""
     url = Settings().discord_webhook_url
@@ -165,7 +184,10 @@ def _messenger(radar: Radar) -> Callable[[Alert], Awaitable[None]]:
     async def deliver(alert: Alert) -> None:
         print(f"\n{alert.plain()}", flush=True)
         if webhook is not None:
-            await webhook.send(alert)
+            try:
+                await webhook.send(alert)
+            except WebhookError as exc:
+                print(exc, file=sys.stderr, flush=True)
 
     return deliver
 

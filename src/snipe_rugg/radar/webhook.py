@@ -20,10 +20,23 @@ _MAX_TITLE, _MAX_DESCRIPTION = 256, 4096
 _PAUSES = (0.0, 2.0, 10.0, 30.0)
 _LONGEST_PAUSE = 60.0
 _STRONG, _PLAIN = 0xE8590C, 0x2F9E44
+_GONE = (401, 403, 404)
+_NO_LONGER_EXISTS = "Discord says this webhook no longer exists: create a new one in the channel's settings."
 
 
 class WebhookError(Exception):
     pass
+
+
+def embed_of(alert: Alert) -> dict[str, object]:
+    """In Discord's own format, which has its limits."""
+    links = " · ".join(f"[{name}]({url})" for name, url in alert.links)
+    room = _MAX_DESCRIPTION - len(links) - 1
+    return {
+        "title": alert.title[:_MAX_TITLE],
+        "description": f"{alert.text[:room]}\n{links}" if links else alert.text[:room],
+        "color": _STRONG if alert.strong else _PLAIN,
+    }
 
 
 class DiscordWebhook:
@@ -36,16 +49,20 @@ class DiscordWebhook:
         self._url = url.strip()
         self._pause = pause
 
+    async def name(self) -> str:
+        """What the webhook is called in Discord; asking posts nothing."""
+        try:
+            response = await self._client.get(self._url, timeout=15)
+            if response.status_code in _GONE:
+                raise WebhookError(_NO_LONGER_EXISTS)
+            response.raise_for_status()
+            return str(response.json()["name"])
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            raise WebhookError(f"Discord did not answer as expected ({type(exc).__name__}): try again later.") from None
+
     async def send(self, alert: Alert) -> None:
-        links = " · ".join(f"[{name}]({url})" for name, url in alert.links)
-        room = _MAX_DESCRIPTION - len(links) - 1
-        embed = {
-            "title": alert.title[:_MAX_TITLE],
-            "description": f"{alert.text[:room]}\n{links}" if links else alert.text[:room],
-            "color": _STRONG if alert.strong else _PLAIN,
-        }
         # Token names are chosen by strangers: they must not be able to mention anybody.
-        await self._post({"embeds": [embed], "allowed_mentions": {"parse": []}})
+        await self._post({"embeds": [embed_of(alert)], "allowed_mentions": {"parse": []}})
 
     async def _post(self, body: dict[str, object]) -> None:
         problem = ""
@@ -61,8 +78,8 @@ class DiscordWebhook:
                 continue
             if response.is_success:
                 return
-            if response.status_code in (401, 403, 404):
-                raise WebhookError("Discord says this webhook no longer exists: create a new one in the channel's settings.")
+            if response.status_code in _GONE:
+                raise WebhookError(_NO_LONGER_EXISTS)
             problem = f"Discord answered {response.status_code}"
             if response.status_code == 429:
                 asked = min(_LONGEST_PAUSE, _seconds_asked(response))

@@ -1,7 +1,6 @@
 """One text per question, for the terminal and for Discord alike."""
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -32,32 +31,35 @@ class Answers:
     def __init__(self, radar: Radar, *, progress: Callable[[str], None] = lambda step: None) -> None:
         self.radar = radar
         self._progress = progress
-        self._search = asyncio.Lock()
-
-    @property
-    def is_searching(self) -> bool:
-        return self._search.locked()
+        self.is_somebody_waiting = False
 
     @asynccontextmanager
-    async def _alone(self) -> AsyncIterator[None]:
-        """Free nodes serve one search well, and several badly."""
-        if self._search.locked():
-            raise Refused("Another search is already running: ask again in a few minutes.")
-        async with self._search:
+    async def _turn(self) -> AsyncIterator[None]:
+        """After the search under way, if there is one."""
+        if self.is_somebody_waiting:
+            raise Refused("Two searches are already asked for: ask again in a few minutes.")
+        self.is_somebody_waiting = True
+        try:
+            await self.radar.search.acquire()
+        finally:
+            self.is_somebody_waiting = False
+        try:
             yield
+        finally:
+            self.radar.search.release()
 
     async def hot(self, *, majors: bool = False) -> str:
-        async with self._alone():
+        async with self._turn():
             return report.hot(await self.radar.hot(majors=majors, report=self._progress))
 
     async def scan(self, chain: str) -> str:
         where = await self.radar.chain(chain)
-        async with self._alone():
+        async with self._turn():
             return report.scan(where, await self.radar.scan(where, report=self._progress))
 
     async def validate(self, chain: str, *, hours: float, count: int) -> str:
         where = await self.radar.chain(chain)
-        async with self._alone():
+        async with self._turn():
             return report.validation(
                 where, await self.radar.validate(where, hours=hours, count=count, report=self._progress)
             )

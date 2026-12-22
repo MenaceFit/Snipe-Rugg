@@ -16,6 +16,9 @@ import orjson
 
 from snipe_rugg.chains.models import Chain
 
+USER_CHAINS_FILE = Path("snipe_rugg_chains.json")
+"""In the current folder: chains added by hand, or found by looking again."""
+
 
 class UnknownChain(LookupError):
     pass
