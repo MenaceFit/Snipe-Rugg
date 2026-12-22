@@ -57,3 +57,22 @@ async def test_the_period_can_end_in_the_past() -> None:
     tape = await _tape(market, lookback=DAY, samples=24, until=market.node.time_of(3 * DAY))
     assert tape.windows[-1].to_block <= 3 * DAY
     assert tape.windows[0].from_block == pytest.approx(2 * DAY, abs=5)
+
+
+async def test_quiet_chains_are_read_almost_entirely_for_the_same_price() -> None:
+    market = FakeMarket(head=4 * DAY, max_span=10_000)
+    pool = market.pool(token := market.token("SLOW"))
+    for block in range(DAY, 4 * DAY, 900):
+        market.buy(addr(9), pool, token, amount=1, spend=1, block=block)
+    tape = await _tape(market, lookback=3 * DAY, samples=72)
+    assert tape.swap_count == pytest.approx(3 * DAY / 900, rel=0.1)
+    assert tape.coverage > 0.9
+    assert market.node.count("eth_getLogs") < 100
+
+
+async def test_samples_stay_within_one_call_of_the_node() -> None:
+    market = FakeMarket(head=4 * DAY, max_span=500)
+    pool = market.pool(token := market.token("SLOW"))
+    market.buy(addr(9), pool, token, amount=1, spend=1, block=4 * DAY - 5)
+    tape = await _tape(market, lookback=3 * DAY, samples=72)
+    assert tape.windows[10].to_block - tape.windows[10].from_block + 1 == 500

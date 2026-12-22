@@ -19,7 +19,6 @@ from snipe_rugg.evm.abi import (
     SWAP_TOPICS,
     TOPIC_SWAP_V4,
     TOPIC_TRANSFER,
-    ZERO_ADDRESS,
 )
 from snipe_rugg.evm.decode import Swap, Transfer, parse_swaps, parse_transfers
 from snipe_rugg.evm.rpc import EvmRpc
@@ -74,7 +73,9 @@ class EarlyTrading:
     sellers: set[str] = field(default_factory=set)
     prices: list[tuple[int, float]] = field(default_factory=list)
     """(block, raw native units per raw token unit), in trading order."""
-    first_transaction: str | None = None
+    volume: float = 0.0
+    """Coins traded, purchases and sales together."""
+    first_transfer: Transfer | None = None
 
 
 @dataclass(slots=True)
@@ -103,7 +104,7 @@ async def read_early_trading(
     result = EarlyTrading(token, from_block, to_block)
     if not transfers:
         return result
-    result.first_transaction = transfers[0].tx_hash
+    result.first_transfer = transfers[0]
     transactions = _group(transfers, time_of)
     pools = book.of_token(token)
     _add_swaps(transactions, token, book, money, await _swaps_of(rpc, pools, from_block, to_block), time_of, result)
@@ -122,6 +123,22 @@ async def read_early_trading(
     _settle(transactions, token, payments, ignored, result)
     result.prices.sort()
     return result
+
+
+async def read_prices(
+    rpc: EvmRpc,
+    book: PoolBook,
+    money: Money,
+    token: str,
+    *,
+    from_block: int,
+    to_block: int,
+    time_of: Callable[[int], int],
+) -> list[tuple[int, float]]:
+    """(block, price) of every trade in the pools known so far."""
+    result = EarlyTrading(token, from_block, to_block)
+    _add_swaps({}, token, book, money, await _swaps_of(rpc, book.of_token(token), from_block, to_block), time_of, result)
+    return sorted(result.prices)
 
 
 # -- reading the chain ---------------------------------------------------------
@@ -260,6 +277,7 @@ def _add_swaps(
         if quote_price is None or not spot:
             continue
         result.prices.append((swap.block, (spot if is_first else 1 / spot) * quote_price))
+        result.volume += abs(quote_amount) * quote_price / ONE_COIN
         known = transactions.get(swap.tx_hash)
         if known is not None:
             known.traded = True
@@ -320,6 +338,7 @@ def _settle(
             result.buys.append(buy)
             if on_curve:
                 result.prices.append((buy.block, buy.price))
+                result.volume += buy.cost
     result.buys.sort(key=lambda b: (b.block, transactions[b.tx_hash].order))
 
 
@@ -334,9 +353,3 @@ def _tax_wallets(purchases: Iterable[dict[str, int]]) -> set[str]:
             if address != main:
                 served[address].add(main)
     return {address for address, mains in served.items() if len(mains) >= _TAX_APPEARANCES}
-
-
-def creator_of(receipt: dict[str, Any] | None) -> str | None:
-    """Who sent the transaction that created the token."""
-    sender = (receipt or {}).get("from")
-    return sender.lower() if sender and sender != ZERO_ADDRESS else None

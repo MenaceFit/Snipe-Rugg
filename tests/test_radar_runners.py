@@ -111,13 +111,86 @@ async def test_a_handful_of_wallets_trading_together_is_not_a_runner() -> None:
     assert hunt.rejected == {token: "only 4 distinct buyers"}
 
 
-async def test_births_are_read_from_mints_when_the_node_forgot_old_state() -> None:
-    market = _market(state_floor=3 * DAY - 200)
-    born = DAY + 10 * HOUR
-    token = market.token("INKU", born=born)
-    run_up(market, market.pool(token), token, start=born + 30, prices=climb(LAUNCH, 40 * LAUNCH, 300))
+async def test_a_price_that_climbed_on_almost_no_trading_is_not_a_runner() -> None:
+    market = _market()
+    token = market.token("THIN", born=DAY + HOUR, supply=1e13)
+    prices = climb(LAUNCH, 200 * LAUNCH, 900)
+    run_up(market, market.pool(token), token, start=DAY + 2 * HOUR, prices=prices, every=20, spend=0.01)
+    hunt = await _hunt(market)
+    assert hunt.runners == []
+    assert hunt.rejected == {token: "its price climbed on almost no trading"}
+
+
+async def test_the_creator_is_known_even_when_the_take_off_came_days_later() -> None:
+    market = _market()
+    creator = addr(0xDE)
+    token = market.token("PATIENT", born=DAY + HOUR, creator=creator)
+    pool = market.pool(token)
+    run_up(market, pool, token, start=DAY + 2 * HOUR, prices=[LAUNCH] * 60, every=1200)
+    run_up(market, pool, token, start=2 * DAY + 10 * HOUR, prices=climb(LAUNCH, 20 * LAUNCH, 200, hold=70), first_trader=0x20000)
     [runner] = (await _hunt(market)).runners
-    assert runner.born_block == born
+    assert runner.trading.from_block > DAY + HOUR
+    assert runner.creator == creator
+
+
+async def test_progress_is_reported() -> None:
+    steps: list[str] = []
+    rpc = _market().rpc()
+    await hunt_runners(rpc, BlockClock(rpc), SETTINGS, report=steps.append)
+    assert len(steps) >= 3
+
+
+async def test_births_are_read_from_mints_when_the_node_forgot_old_state() -> None:
+    market = _market(state_floor=3 * DAY - 200, max_span=500)
+    creator, born = addr(0xDE), DAY + 10 * HOUR
+    token = market.token("INKU", born=born, creator=creator)
+    old = market.token("SLEEPY", born=50)
+    run_up(market, market.pool(token), token, start=born + 30, prices=climb(LAUNCH, 40 * LAUNCH, 300))
+    run_up(market, market.pool(old), old, start=2 * DAY, prices=climb(LAUNCH, 40 * LAUNCH, 300), first_trader=0x20000)
+    runners = {r.token.symbol: r for r in (await _hunt(market)).runners}
+    assert (runners["INKU"].is_new, runners["INKU"].born_block, runners["INKU"].creator) == (True, born, creator)
+    assert (runners["SLEEPY"].is_new, runners["SLEEPY"].born_block) == (False, None)
+
+
+async def test_dating_the_tokens_costs_little_whatever_the_node() -> None:
+    """Only the few tokens worth reading need an exact birth."""
+    for options, method, most in (({}, "eth_getCode", 120), ({"state_floor": 3 * DAY - 200, "max_span": 500}, "eth_getLogs", 400)):
+        market = _market(**options)
+        for i in range(60):
+            token = market.token(f"T{i}", born=DAY + i * 1800)
+            run_up(market, market.pool(token), token, start=DAY + i * 1800 + 9, prices=[LAUNCH] * 80, first_trader=0x20000 + i * 100)
+        hunt = await _hunt(market, RadarSettings(lookback_days=2, samples=48, min_buyers=10, min_volume_usd=0, max_candidates=4))
+        assert hunt.tokens_seen == 60
+        assert market.node.count(method) < most
+
+
+async def test_the_first_trades_on_a_launch_curve_count_even_if_the_pool_came_much_later() -> None:
+    market = _market()
+    born, curve = DAY + 6 * HOUR, addr(0xCC)
+    token = market.token("CURVED", born=born)
+    for i in range(20):
+        buyer = addr(0x30000 + i)
+        tx = market.transfer(token, curve, buyer, amount=0.05 / LAUNCH, block=born + 60 + i * 600)
+        market.node.seal_receipt(tx, sender=buyer, to=curve, value=5 * 10**16)
+    run_up(market, market.pool(token), token, start=born + 5 * HOUR, prices=climb(5 * LAUNCH, 40 * LAUNCH, 300, hold=70))
+    [runner] = (await _hunt(market)).runners
+    assert addr(0x30000) in {buy.wallet for buy in runner.early_buys}
+    assert runner.multiple == pytest.approx(40, rel=0.15)
+
+
+async def test_the_real_peak_is_found_between_the_samples() -> None:
+    market = _market(max_span=600)  # ten minutes of every hour
+    token = market.token("SPIKE", born=DAY + 14 * HOUR)
+    pool = market.pool(token)
+    peak = DAY + round(20.5 * 2 * DAY / 47) + 300  # halfway between two samples
+    run_up(market, pool, token, start=peak - 6 * HOUR, prices=climb(LAUNCH, 20 * LAUNCH, 180))
+    run_up(market, pool, token, start=peak - 3 * HOUR, prices=[20 * LAUNCH] * 130, first_trader=0x20000)
+    spike = climb(20 * LAUNCH, 80 * LAUNCH, 45)
+    run_up(market, pool, token, start=peak - 45 * 60, prices=[*spike, *reversed(spike)], first_trader=0x30000)
+    run_up(market, pool, token, start=peak + 46 * 60, prices=[8 * LAUNCH] * 200, first_trader=0x40000)
+    [runner] = (await _hunt(market)).runners
+    assert runner.multiple == pytest.approx(80, rel=0.15)
+    assert runner.peak_time == pytest.approx(market.node.time_of(peak), abs=600)
 
 
 async def test_a_scan_of_a_past_period_ignores_what_came_after() -> None:

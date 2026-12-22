@@ -110,6 +110,60 @@ async def test_the_price_used_is_the_one_of_the_moment() -> None:
     assert money.value(token, raw(token, 1000), market.node.time_of(6 * HOUR)) == pytest.approx(10)
 
 
+async def test_pools_seen_once_or_twice_are_not_worth_a_receipt_each() -> None:
+    market = FakeMarket()
+    busy = market.token("BUSY")
+    busy_pool = market.pool(busy, kind="v4")
+    for block in range(10, 16):
+        market.buy(addr(1), busy_pool, busy, amount=1000, spend=1, block=block)
+    for i in range(50):
+        token = market.token(f"DUST{i}")
+        market.buy(addr(1), market.pool(token, kind="v4"), token, amount=1000, spend=1, block=100 + i)
+    book = PoolBook(market.rpc())
+    await book.learn_from_swaps(parse_swaps(market.node.logs), min_swaps=3)
+    assert [pool.id for pool in book.of_token(busy)] == [busy_pool]
+    assert market.node.count("eth_getTransactionReceipt") <= 3
+
+
+async def test_a_slow_node_only_gets_asked_about_the_most_traded_pools(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("snipe_rugg.radar.pools._V4_SECONDS", 0.0)
+    market = FakeMarket()
+    pools = {}
+    for i in range(150):
+        token = market.token(f"T{i}")
+        pools[i] = market.pool(token, kind="v4")
+        for n in range(1 + i):
+            market.buy(addr(1), pools[i], token, amount=1000, spend=1, block=100 + n)
+    book = PoolBook(market.rpc())
+    await book.learn_from_swaps(parse_swaps(market.node.logs))
+    assert set(book.pools) == {pools[i] for i in range(50, 150)}
+
+
+async def test_a_marginal_pool_with_an_absurd_price_is_ignored() -> None:
+    """Anyone can open a pool at any price; what matters is where the money trades."""
+    market = FakeMarket(head=10 * HOUR)
+    token = market.token("RUN")
+    real, absurd = market.pool(token), market.pool(token, kind="v4")
+    for hour in range(0, 10, 2):
+        market.buy(addr(1), real, token, amount=1000, spend=1, block=hour * HOUR + 5)
+    for hour in range(1, 10, 2):
+        market.buy(addr(1), absurd, token, amount=1e-6, spend=1e-6, block=hour * HOUR + 5)
+        market.buy(addr(1), absurd, token, amount=1e-6, spend=1e-6, block=hour * HOUR + 6)
+    money, _, _ = await _money(market)
+    assert money.series[token].swing == pytest.approx(1)
+
+
+async def test_dust_trades_do_not_make_the_price() -> None:
+    market = FakeMarket(head=10 * HOUR)
+    token = market.token("RUN")
+    pool = market.pool(token, kind="v2")
+    market.buy(addr(1), pool, token, amount=1000, spend=1, block=5)
+    for block in (6, 7, 8):
+        market.buy(addr(1), pool, token, amount=2e-18, spend=1e-18, block=block)  # rounds to nonsense
+    money, _, _ = await _money(market)
+    assert money.value(token, raw(token, 1000), market.node.time_of(5)) == pytest.approx(1)
+
+
 async def test_the_wrapped_coin_is_recognised_by_what_it_holds_not_by_its_name() -> None:
     """On an unknown chain nobody tells us which token wraps the native coin:
     it is the one whose contract holds as many native coins as it issued."""

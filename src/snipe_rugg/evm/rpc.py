@@ -8,7 +8,8 @@ its own error messages and remembered:
 
 - request rate: additive increase, multiplicative decrease on a 429;
 - log range: grows until the node refuses, then settles on the limit it states;
-- batch size: halves when the node refuses a batch.
+- batch size: halves when the node refuses a batch;
+- batch price: some nodes count a batch as one request, others count its calls.
 
 An endpoint is only used after its `eth_chainId` matches the chain it is
 supposed to serve, because the URLs come from a public community list.
@@ -121,6 +122,7 @@ class Endpoint:
     span_settled: bool = False
     batch_size: int = INITIAL_BATCH_SIZE
     batch_ceiling: int = INITIAL_BATCH_SIZE
+    counts_calls: bool = False  # its rate limit applies to each call of a batch
     verified: bool = False
     disabled_reason: str | None = None
     open_logs: bool = True
@@ -174,6 +176,9 @@ class Endpoint:
         """A batch of `size` was too much; `answered` of it got through."""
         self.batch_ceiling = max(1, min(self.batch_ceiling, size - 1))
         self.batch_size = max(1, min(self.batch_ceiling, answered or size // 2))
+
+    def batch_cost(self, size: int) -> float:
+        return float(size) if self.counts_calls else max(1.0, size / 10)
 
     def accept_batch(self, size: int) -> None:
         if size >= self.batch_size:
@@ -233,6 +238,11 @@ class EvmRpc:
     @property
     def endpoints(self) -> list[Endpoint]:
         return self._endpoints
+
+    @property
+    def log_span(self) -> int:
+        """Blocks of logs the best endpoint returns in one call, as learned so far."""
+        return max((e.max_span for e in self._endpoints if e.disabled_reason is None and e.open_logs), default=1)
 
     async def aclose(self) -> None:
         if self._owns_client:
@@ -426,7 +436,7 @@ class EvmRpc:
             {"jsonrpc": "2.0", "id": index, "method": calls[index][0], "params": calls[index][1]} for index in indexes
         ]
         try:
-            body = await self._post(endpoint, payload, max(1.0, len(indexes) / 10))
+            body = await self._post(endpoint, payload, endpoint.batch_cost(len(indexes)))
             if isinstance(body, dict):
                 raise _node_error(body.get("error") or {})
         except (_NodeError, httpx.HTTPError) as exc:
@@ -438,7 +448,7 @@ class EvmRpc:
 
         answered = {item.get("id"): item for item in body if isinstance(item, dict)}
         retry: list[int] = []
-        throttled = False
+        throttled = too_big = False
         for index in indexes:
             item = answered.get(index)
             if item is None:
@@ -449,13 +459,16 @@ class EvmRpc:
                     endpoint.old_state = False
                     retry.append(index)
                 elif error.kind in (ErrorKind.RATE_LIMIT, ErrorKind.BATCH_SIZE):
-                    throttled = True
+                    throttled = throttled or error.kind is ErrorKind.RATE_LIMIT
+                    too_big = too_big or error.kind is ErrorKind.BATCH_SIZE
                     retry.append(index)
                 elif not _is_revert(error.message):
                     retry.append(index)
             else:
                 results[index] = item.get("result")
         if throttled:
+            endpoint.counts_calls = True
+        if throttled or too_big:
             endpoint.refuse_batch(len(indexes), answered=len(indexes) - len(retry))
             self.stats.throttled += 1
             endpoint.throttle(self._now(), None)

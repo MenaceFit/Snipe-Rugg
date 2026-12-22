@@ -16,6 +16,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from snipe_rugg.evm.abi import ZERO_ADDRESS
+from snipe_rugg.evm.decode import Swap
 from snipe_rugg.evm.rpc import EvmRpc
 from snipe_rugg.evm.tokens import TokenInfo, describe_tokens
 from snipe_rugg.radar.pools import Pool, PoolBook
@@ -29,8 +30,11 @@ _DOLLAR_TOLERANCE = 0.05
 _DOLLAR_MAX_SWING = 1.5
 """Highest over lowest price against the coin in a few days. Coins do move, never that much more."""
 
-Observations = dict[int, list[float]]
-"""Window index -> prices seen in it, raw quote units per raw token unit."""
+_MARGINAL_POOL = 0.05
+"""Pools with less than this share of a token's trading don't get to price it."""
+
+Trades = dict[int, list[Swap]]
+"""Window index -> swaps of one pool seen in it."""
 
 
 @dataclass(slots=True)
@@ -87,15 +91,15 @@ class Money:
 
 
 async def appraise(rpc: EvmRpc, tape: Tape, book: PoolBook, *, native_symbol: str | None = None) -> Money:
-    prices: dict[str, Observations] = defaultdict(lambda: defaultdict(list))
+    trades: dict[str, Trades] = defaultdict(lambda: defaultdict(list))
     for index, window in enumerate(tape.windows):
         for swap in window.swaps:
             if swap.pool in book.pools and swap.price_1_per_0:
-                prices[swap.pool][index].append(swap.price_1_per_0)
+                trades[swap.pool][index].append(swap)
 
     degree: Counter[str] = Counter()
     activity: Counter[str] = Counter()
-    for pool_id, seen in prices.items():
+    for pool_id, seen in trades.items():
         for token in (book.pools[pool_id].token0, book.pools[pool_id].token1):
             degree[token] += 1
             activity[token] += sum(map(len, seen.values()))
@@ -105,7 +109,7 @@ async def appraise(rpc: EvmRpc, tape: Tape, book: PoolBook, *, native_symbol: st
     wrapped = await _find_wrapped_coin(rpc, ranking[:_COIN_CANDIDATES], hubs)
     money = Money(wrapped=wrapped, native_symbol=native_symbol or _unwrapped_name(hubs, wrapped))
     dollars = [t for t in ranking[:_HUBS] if t != wrapped and _DOLLAR.search(hubs[t].symbol)]
-    _price_everything(money, tape, book, prices, [*dollars, *(t for t in ranking if t != wrapped and t not in dollars)])
+    _price_everything(money, tape, book, trades, [*dollars, *(t for t in ranking if t != wrapped and t not in dollars)])
     _settle_on_dollar(money, dollars, hubs, activity)
     return money
 
@@ -124,16 +128,14 @@ def _unwrapped_name(hubs: dict[str, TokenInfo], wrapped: str | None) -> str:
     return symbol[1:] if len(symbol) > 2 and symbol[0] in "wW" else symbol
 
 
-def _price_everything(
-    money: Money, tape: Tape, book: PoolBook, prices: dict[str, Observations], tokens: list[str]
-) -> None:
+def _price_everything(money: Money, tape: Tape, book: PoolBook, trades: dict[str, Trades], tokens: list[str]) -> None:
     """Coins first, then dollars, then the rest from the most connected down:
     by the time a token is reached, whatever it is quoted in has a price."""
     remaining = tokens
     while remaining:
         unpriced = []
         for token in remaining:
-            series = _price_series(money, tape, token, [p for p in book.of_token(token) if p.id in prices], prices)
+            series = _price_series(money, tape, token, [p for p in book.of_token(token) if p.id in trades], trades)
             if series is None:
                 unpriced.append(token)
             else:
@@ -144,22 +146,49 @@ def _price_everything(
 
 
 def _price_series(
-    money: Money, tape: Tape, token: str, pools: Iterable[Pool], prices: dict[str, Observations]
+    money: Money, tape: Tape, token: str, pools: Iterable[Pool], trades: dict[str, Trades]
 ) -> PriceSeries | None:
-    busiest: dict[int, tuple[int, float]] = {}
+    """The price in each window comes from the pool where most money traded in it."""
+    seen: dict[str, dict[int, list[tuple[float, float]]]] = {}  # pool -> window -> (price, coins traded)
     for pool in pools:
-        quote = pool.other(token)
-        for index, seen in prices[pool.id].items():
-            quote_price = money.raw_price(quote, tape.windows[index].timestamp)
+        by_window = {}
+        for index, swaps in trades[pool.id].items():
+            quote_price = money.raw_price(pool.other(token), tape.windows[index].timestamp)
             if quote_price is None:
                 break
-            if len(seen) > busiest.get(index, (0, 0.0))[0]:
-                spot = statistics.median(seen)
-                busiest[index] = (len(seen), (spot if token == pool.token0 else 1 / spot) * quote_price)
-    if not busiest:
+            by_window[index] = [_priced(swap, token == pool.token0, quote_price) for swap in swaps]
+        if by_window:
+            seen[pool.id] = by_window
+    volumes = {pool: sum(coins for points in windows.values() for _, coins in points) for pool, windows in seen.items()}
+    total = sum(volumes.values())
+    if not total:
         return None
-    order = sorted(busiest)
-    return PriceSeries([tape.windows[i].timestamp for i in order], [busiest[i][1] for i in order])
+    best: dict[int, tuple[float, float]] = {}  # window -> (coins traded, price)
+    for pool_id, windows in seen.items():
+        if volumes[pool_id] < _MARGINAL_POOL * total:
+            continue
+        for index, points in windows.items():
+            coins = sum(weight for _, weight in points)
+            if coins > best.get(index, (0.0, 0.0))[0]:
+                best[index] = (coins, _weighted_median(points))
+    order = sorted(best)
+    return PriceSeries([tape.windows[i].timestamp for i in order], [best[i][1] for i in order]) if order else None
+
+
+def _priced(swap: Swap, is_first: bool, quote_price: float) -> tuple[float, float]:
+    spot = swap.price_1_per_0 or 0.0
+    quote_amount = swap.amount1 if is_first else swap.amount0
+    return (spot if is_first else 1 / spot) * quote_price, abs(quote_amount) * quote_price / ONE_COIN
+
+
+def _weighted_median(points: list[tuple[float, float]]) -> float:
+    half = sum(weight for _, weight in points) / 2
+    running = 0.0
+    for value, weight in sorted(points):
+        running += weight
+        if running >= half:
+            return value
+    return points[-1][0]
 
 
 def _settle_on_dollar(money: Money, dollars: list[str], hubs: dict[str, TokenInfo], activity: Counter[str]) -> None:

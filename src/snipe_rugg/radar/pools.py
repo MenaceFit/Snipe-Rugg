@@ -8,6 +8,8 @@ periphery address.
 """
 from __future__ import annotations
 
+import itertools
+import time
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -19,6 +21,9 @@ from snipe_rugg.evm.rpc import EvmRpc
 
 _V4_ATTEMPTS = 3
 _MAX_V4_LOOKUPS = 400
+_V4_AT_ONCE = 100
+_V4_SECONDS = 25.0
+"""Slow nodes answer a few receipts per second: past this, the less traded pools stay unknown."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -88,16 +93,25 @@ class PoolBook:
                 grouped[swap.pool].append(swap)
         return grouped
 
-    async def learn_from_swaps(self, swaps: Iterable[Swap]) -> None:
+    async def learn_from_swaps(self, swaps: Iterable[Swap], *, min_swaps: int = 1) -> None:
+        """`min_swaps`: ignore V4 pools traded less than that. Each one costs a
+        receipt, and small chains have thousands nobody ever trades again."""
         unknown = self._unknown(swaps)
         await self._ask_contracts([group[0] for group in unknown.values() if not group[0].is_v4])
         v4 = {pool: group for pool, group in unknown.items() if group[0].is_v4}
-        busiest = Counter({pool: len(group) for pool, group in v4.items()}).most_common(_MAX_V4_LOOKUPS)
-        pending = {pool: _examples(v4[pool]) for pool, _ in busiest}
-        for attempt in range(_V4_ATTEMPTS):
-            wanted = {pool: ex[attempt] for pool, ex in pending.items() if attempt < len(ex) and pool not in self.pools}
-            if not wanted:
+        activity = Counter({pool: len(group) for pool, group in v4.items() if len(group) >= min_swaps})
+        busiest = [pool for pool, _ in activity.most_common(_MAX_V4_LOOKUPS)]
+        started = time.monotonic()
+        for chunk in itertools.batched(busiest, _V4_AT_ONCE):
+            await self._look_up_v4({pool: _examples(v4[pool]) for pool in chunk})
+            if time.monotonic() - started >= _V4_SECONDS:
                 break
+
+    async def _look_up_v4(self, examples: dict[str, list[Swap]]) -> None:
+        for attempt in range(_V4_ATTEMPTS):
+            wanted = {p: ex[attempt] for p, ex in examples.items() if attempt < len(ex) and p not in self.pools}
+            if not wanted:
+                return
             receipts = await self._rpc.get_receipts([swap.tx_hash for swap in wanted.values()])
             self._read_v4(receipts, set(wanted))
 

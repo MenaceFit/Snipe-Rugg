@@ -27,6 +27,8 @@ from snipe_rugg.evm.abi import (
 )
 
 _Q192 = 1 << 192
+_SMALLEST_PRICED = 100
+"""Below this many raw units, integer rounding alone moves a price by over 1%."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -63,12 +65,13 @@ class Swap:
     @property
     def price_1_per_0(self) -> float | None:
         """Raw units of token1 per raw unit of token0 after this swap (spot price
-        when the DEX reports one, else this swap's own execution price)."""
+        when the DEX reports one, else this swap's own execution price, unless the
+        amounts are too small for their ratio to mean anything)."""
         if self.sqrt_price_x96:
             return self.sqrt_price_x96 * self.sqrt_price_x96 / _Q192
-        if self.amount0 and self.amount1:
-            return abs(self.amount1) / abs(self.amount0)
-        return None
+        if min(abs(self.amount0), abs(self.amount1)) < _SMALLEST_PRICED:
+            return None
+        return abs(self.amount1) / abs(self.amount0)
 
 
 def _hex_int(value: Any) -> int:

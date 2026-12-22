@@ -2,6 +2,7 @@
 real public nodes enforce (messages copied verbatim from live endpoints)."""
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -39,6 +40,7 @@ class FakeNode:
         history_floor: int = 0,
         needs_address: bool = False,
         state_floor: int = 0,
+        calls_per_second: float | None = None,
     ) -> None:
         self.chain_id = chain_id
         self.head = head
@@ -62,6 +64,9 @@ class FakeNode:
         self.call_handler: Callable[[dict[str, Any]], str | None] = lambda request: None
         self.requests: list[tuple[str, list[Any]]] = []
         self.throttle_next = 0  # answer 429 to this many upcoming HTTP requests
+        self.calls_per_second = calls_per_second  # counted call by call, even inside a batch
+        self._allowance = (calls_per_second or 0) / 5
+        self._last_refill = time.monotonic()
 
     # -- building chain state --------------------------------------------------
 
@@ -128,12 +133,27 @@ class FakeNode:
 
     def _answer(self, item: dict[str, Any]) -> dict[str, Any]:
         method, params = item["method"], item["params"]
+        if not self._allowed():
+            message = "Rate Limit Exceeded. Please get an api key at https://app.conduit.xyz/nodes to increase your limits"
+            return {"jsonrpc": "2.0", "id": item["id"], "error": {"code": -32017, "message": message}}
         self.requests.append((method, params))
         try:
             result = getattr(self, "_" + method)(*params)
         except _Refusal as refusal:
             return {"jsonrpc": "2.0", "id": item["id"], "error": {"code": refusal.code, "message": str(refusal)}}
         return {"jsonrpc": "2.0", "id": item["id"], "result": result}
+
+    def _allowed(self) -> bool:
+        if self.calls_per_second is None:
+            return True
+        now = time.monotonic()
+        refill = (now - self._last_refill) * self.calls_per_second
+        self._allowance = min(self.calls_per_second / 5, self._allowance + refill)
+        self._last_refill = now
+        if self._allowance < 1:
+            return False
+        self._allowance -= 1
+        return True
 
     def count(self, method: str) -> int:
         return sum(1 for name, _ in self.requests if name == method)
