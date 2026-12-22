@@ -258,6 +258,17 @@ async def test_a_whole_team_is_followed_as_one_person(store: RadarStore) -> None
     assert {f.wallet for f in await store.followed()} == set(team)
 
 
+async def test_whoever_is_often_early_on_traps_is_not_followed(store: RadarStore) -> None:
+    market = launch_market()
+    for number in range(4):
+        launch = Launch(market, number)
+        launch.buy(LUCKY, minute=10)
+        if number < 2:
+            market.withdraw(launch.pool, block=launch.born + 20_000)
+    await store.save_scan(INK, await _scan(market))
+    assert await store.follow_best(5) == []
+
+
 async def test_several_tokens_of_one_creator_are_one_find(store: RadarStore) -> None:
     """Being told early by somebody who launches tokens isn't finding them."""
     market = launch_market()

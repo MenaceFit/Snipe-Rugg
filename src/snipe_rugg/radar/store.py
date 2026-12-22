@@ -34,7 +34,7 @@ from snipe_rugg.db.radar_models import (
 from snipe_rugg.radar.desk import Kind
 from snipe_rugg.radar.outcomes import FollowUp
 from snipe_rugg.radar.pools import Pool
-from snipe_rugg.radar.scan import SIDE_WALLET, Scan
+from snipe_rugg.radar.scan import RISKY, SIDE_WALLET, Scan
 from snipe_rugg.radar.score import Score, Track, grade
 
 __all__ = ["AlertRecord", "Followed", "NotAWallet", "PastHit", "RadarStore", "WalletReport", "clean_address"]
@@ -367,7 +367,7 @@ class RadarStore:
         for report in await self.best_wallets(limit=_WALLETS_GRADED):
             if len(chosen) >= count or len(covered) >= _MAX_FOLLOWED:
                 break
-            if report.discoveries >= _FINDS_TO_BE_FOLLOWED and not report.too_busy and report.wallet not in covered:
+            if report.discoveries >= _FINDS_TO_BE_FOLLOWED and not report.too_busy and RISKY not in report.labels and report.wallet not in covered:
                 chosen.append(report.wallet)
                 covered.update(dict.fromkeys([report.wallet, *report.linked[:_MAX_LINKED]]))
         async with session_scope(self._sessions) as session:

@@ -12,7 +12,7 @@ import math
 import random
 import statistics
 from collections import defaultdict
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from snipe_rugg.evm.blocks import BlockClock
@@ -20,6 +20,7 @@ from snipe_rugg.evm.decode import Swap
 from snipe_rugg.evm.rpc import EvmRpc
 from snipe_rugg.radar.desk import HOUR, Desk, Kind
 from snipe_rugg.radar.early import swaps_of
+from snipe_rugg.radar.liquidity import when_withdrawn
 from snipe_rugg.radar.money import appraise
 from snipe_rugg.radar.outcomes import (
     MARKS,
@@ -30,8 +31,8 @@ from snipe_rugg.radar.outcomes import (
     once_per_token,
     summarize,
 )
-from snipe_rugg.radar.pools import PoolBook
-from snipe_rugg.radar.scan import BOT, Scan, people_among, scan_chain
+from snipe_rugg.radar.pools import Pool, PoolBook
+from snipe_rugg.radar.scan import BOT, RISKY, Scan, people_among, scan_chain
 from snipe_rugg.radar.settings import RadarSettings
 from snipe_rugg.radar.tape import Tape, record_tape
 from snipe_rugg.radar.trades import Trade, read_ledger
@@ -121,7 +122,7 @@ def _choose(scan: Scan, person_of: dict[str, str], count: int) -> list[str]:
     for entry in scan.wallets:
         if len(people) >= count:
             break
-        if BOT in entry.labels or entry.wallet in chosen:
+        if {BOT, RISKY} & set(entry.labels) or entry.wallet in chosen:
             continue
         people.add(person_of.get(entry.wallet, entry.wallet))
         own = scan.clusters[entry.cluster].wallets if entry.cluster is not None else [entry.wallet]
@@ -164,6 +165,7 @@ async def _follow_all(
         last = min(tape.end.number, bought[-1].block + behind + a_day)
         async with gate:
             swaps = await swaps_of(rpc, pools.values(), bought[0].block, last) if pools else []
+            gone = await _withdrawals(rpc, token, pools, swaps, last)
         for trade in bought:
             started = trade.timestamp + round(delay)
             if tape.end.timestamp - started < min(MARKS.values()):
@@ -172,10 +174,20 @@ async def _follow_all(
             start = begin(token, pools, _between(swaps, trade.block, entry), started=started, block=entry)
             if start is not None:
                 after = [swap for swap in _between(swaps, entry + 1, entry + a_day) if swap.pool == start.pool.id]
-                found[trade] = carry_on(start, after, tape.end, tape.time_of)
+                left = gone.get(start.pool.id)
+                found[trade] = carry_on(start, after, tape.end, tape.time_of, gone=left if left and left > entry else None)
 
     await asyncio.gather(*(follow(token, bought) for token, bought in by_token.items()))
     return found
+
+
+async def _withdrawals(
+    rpc: EvmRpc, token: str, pools: Mapping[str, Pool], swaps: Iterable[Swap], until: int
+) -> dict[str, int]:
+    """When the liquidity of each of these pools left, for those it left."""
+    latest = {swap.pool: swap for swap in swaps}
+    blocks = {pool: await when_withdrawn(rpc, token, pools[pool], swap, until) for pool, swap in latest.items()}
+    return {pool: block for pool, block in blocks.items() if block is not None}
 
 
 def _between(swaps: Sequence[Swap], first: int, last: int) -> list[Swap]:

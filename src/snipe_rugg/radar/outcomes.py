@@ -3,10 +3,11 @@
 The price is followed in the pool the token traded in at the time of the alert,
 against the price of that moment: what somebody acting on the alert could have
 paid, not what the followed wallet paid. The peak needs several trades agreeing
-on it; what can't be measured any more keeps its last price.
+on it. Once its liquidity was withdrawn, a token is worth nothing.
 """
 from __future__ import annotations
 
+import math
 import statistics
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -17,11 +18,14 @@ from snipe_rugg.evm.decode import Swap
 from snipe_rugg.evm.rpc import BlockHeader, EvmRpc
 from snipe_rugg.radar.desk import Kind
 from snipe_rugg.radar.early import swaps_of
+from snipe_rugg.radar.liquidity import when_withdrawn
 from snipe_rugg.radar.pools import Pool
 
 MARKS: dict[str, int] = {"15m": 900, "1h": 3600, "6h": 6 * 3600, "24h": 24 * 3600}
 _FACTORS = (2, 5)
 _AGREEING = 5
+_BEFORE = 3600
+"""Seconds before an alert in which its token was surely traded."""
 _LAST_MARK = max(MARKS, key=MARKS.__getitem__)
 
 
@@ -41,6 +45,11 @@ class FollowUp:
     @property
     def finished(self) -> bool:
         return _LAST_MARK in self.marks
+
+    @property
+    def withdrawn(self) -> bool:
+        """Its liquidity left: no trade leads to a price of exactly nothing."""
+        return self.last == 0
 
 
 def begin(token: str, pools: Mapping[str, Pool], swaps: Iterable[Swap], *, started: int, block: int) -> FollowUp | None:
@@ -69,17 +78,34 @@ async def measure(rpc: EvmRpc, clock: BlockClock, follow_up: FollowUp) -> Follow
     if head.number <= follow_up.measured_block:
         return follow_up
     spacing = await clock.seconds_per_block()
-    swaps = await swaps_of(rpc, [follow_up.pool], follow_up.measured_block + 1, head.number)
-    return carry_on(follow_up, swaps, head, lambda block: head.timestamp - round((head.number - block) * spacing))
+    pool = follow_up.pool
+    swaps = await swaps_of(rpc, [pool], follow_up.measured_block + 1, head.number)
+    gone = None
+    if not follow_up.withdrawn or swaps:
+        # The trade before a withdrawal may be older than the last measure.
+        before = max(1, head.number - math.ceil((head.timestamp - follow_up.started + _BEFORE) / spacing))
+        trades = swaps or await swaps_of(rpc, [pool], before, follow_up.measured_block)
+        gone = await when_withdrawn(rpc, follow_up.token, pool, trades[-1], head.number) if trades else None
+
+    def time_of(block: int) -> int:
+        return head.timestamp - round((head.number - block) * spacing)
+
+    return carry_on(follow_up, swaps, head, time_of, gone=gone)
 
 
-def carry_on(follow_up: FollowUp, swaps: Iterable[Swap], now: BlockHeader, time_of: Callable[[int], int]) -> FollowUp:
-    """`swaps`: everything its pool traded from the last measure until `now`."""
+def carry_on(
+    follow_up: FollowUp, swaps: Iterable[Swap], now: BlockHeader, time_of: Callable[[int], int], *, gone: int | None = None
+) -> FollowUp:
+    """`swaps`: everything its pool traded from the last measure until `now`; `gone`:
+    the block its liquidity left in, after them."""
     path = [
         (swap.timestamp or time_of(swap.block), price / follow_up.price)
         for swap in swaps
         if (price := _price_of(follow_up.token, follow_up.pool, swap))
     ]
+    peak = max(follow_up.peak, _sustained([ratio for _, ratio in path]))
+    if gone is not None:
+        path.append((time_of(gone), 0.0))
     marks = dict(follow_up.marks)
     for name, delay in MARKS.items():
         due = follow_up.started + delay
@@ -89,7 +115,7 @@ def carry_on(follow_up: FollowUp, swaps: Iterable[Swap], now: BlockHeader, time_
         follow_up,
         measured_block=now.number,
         last=path[-1][1] if path else follow_up.last,
-        peak=max(follow_up.peak, _sustained([ratio for _, ratio in path])),
+        peak=peak,
         marks=marks,
     )
 
@@ -114,6 +140,8 @@ class Results:
     """Share of the alerts whose price was at some point multiplied by 2, by 5."""
     lost_half: float
     """Share whose latest price is at most half of the alert's."""
+    withdrawn: float = 0.0
+    """Share whose liquidity left: these count as lost too."""
 
 
 def once_per_token(follow_ups: Iterable[FollowUp]) -> list[FollowUp]:
@@ -135,6 +163,7 @@ def results_of(kind: Kind | None, alerts: Iterable[FollowUp]) -> Results:
         best=statistics.median(f.peak for f in follow_ups),
         reached={factor: share * sum(f.peak >= factor for f in follow_ups) for factor in _FACTORS},
         lost_half=share * sum(f.last <= 0.5 for f in follow_ups),
+        withdrawn=share * sum(f.withdrawn for f in follow_ups),
     )
 
 

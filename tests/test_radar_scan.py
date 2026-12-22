@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from snipe_rugg.evm.blocks import BlockClock
-from snipe_rugg.radar.scan import RankedWallet, Scan, scan_chain
+from snipe_rugg.radar.scan import RISKY, RankedWallet, Scan, scan_chain
 from snipe_rugg.radar.score import wilson_low
 from snipe_rugg.radar.settings import RadarSettings
 from tests.evm_launches import DAY, HOUR, SETTINGS, Launch, launch_market
@@ -44,6 +44,25 @@ async def test_the_wallet_that_keeps_finding_runners_comes_first() -> None:
     assert best.record.profit > 10
     assert best.score > _of(scan, LUCKY).score + 15
     assert 0 <= best.score <= 100
+
+
+async def test_wallets_often_early_where_the_liquidity_is_withdrawn() -> None:
+    """Seen live on Robinhood: a swarm of wallets early on each token of the same operator."""
+    market = _market()
+    for number in range(5):
+        launch = Launch(market, number)
+        launch.buy(SHARP, minute=10)
+        if number in (0, 1, 2):
+            launch.buy(LUCKY, minute=12)
+        if number in (0, 1):
+            market.withdraw(launch.pool, block=launch.born + 20_000)
+    scan = await _scan(market)
+    assert len(scan.hunt.runners) == 3
+    assert {len(_of(scan, w).hits) for w in (SHARP, LUCKY)} == {3, 1}  # only what could be sold counts
+    lucky, sharp = _of(scan, LUCKY), _of(scan, SHARP)
+    assert RISKY in lucky.labels
+    assert any("RUN0" in reason and "withdrawn" in reason for reason in lucky.reasons)
+    assert RISKY not in sharp.labels  # right more often than trapped
 
 
 async def test_each_hit_tells_what_copying_it_would_have_given() -> None:

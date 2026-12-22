@@ -81,6 +81,20 @@ async def test_measuring_little_by_little_gives_the_same() -> None:
     assert result.finished
 
 
+async def test_once_the_liquidity_is_gone_it_is_worth_nothing() -> None:
+    """Seen live on Robinhood: "x25" for a token whose pool had been emptied hours before."""
+    story = Story()
+    story.trades(8, after=600)
+    await story.at(1800)
+    story.market.withdraw(story.pool, block=START + 2 * HOUR)
+    result = await story.at(7 * HOUR)
+    assert result.marks == {"15m": pytest.approx(8, rel=0.01), "1h": pytest.approx(8, rel=0.01), "6h": 0.0}
+    assert (result.last, result.withdrawn) == (0.0, True)
+    assert result.peak == pytest.approx(8, rel=0.01)  # it could have been sold at that time
+    [results] = summarize([(Kind.BUY, result)])
+    assert (results.lost_half, results.withdrawn) == (1.0, 1.0)
+
+
 async def test_one_absurd_trade_is_not_a_peak() -> None:
     story = Story()
     story.trades(2, after=600)

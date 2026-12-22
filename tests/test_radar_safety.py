@@ -52,6 +52,24 @@ def _of(safety: Safety, name: str) -> tuple[Level, str]:
     return found[name]
 
 
+async def test_the_liquidity_is_gone() -> None:
+    """Seen live on Ink: "selling $210 lowers its price by 10%", for a pool emptied half an hour before."""
+    coin = Coin(kind="v4")
+    coin.market.withdraw(coin.pool, block=LAST - HOUR)
+    safety = await coin.check()
+    level, detail = _of(safety, "liquidity")
+    assert level is Level.DANGER
+    assert "withdrawn" in detail
+    assert "nobody can sell" in detail
+
+
+async def test_an_address_without_any_code() -> None:
+    market = launch_market()
+    safety = await _check(market, addr(0xDEAD5))
+    assert _of(safety, "code")[0] is Level.UNKNOWN
+    assert _of(safety, "owner")[0] is Level.UNKNOWN
+
+
 async def test_a_token_people_do_sell() -> None:
     safety = await Coin().check()
     level, detail = _of(safety, "sales")

@@ -17,6 +17,13 @@ def _keccak(text: str) -> str:
     ("constant", "signature"),
     [
         (abi.TOPIC_TRANSFER, "Transfer(address,address,uint256)"),
+        (abi.TOPIC_LIQUIDITY_V4, "ModifyLiquidity(bytes32,address,int24,int24,int256,bytes32)"),
+        (abi.TOPIC_MINT_V3, "Mint(address,address,int24,int24,uint128,uint256,uint256)"),
+        (abi.TOPIC_BURN_V3, "Burn(address,int24,int24,uint128,uint256,uint256)"),
+        (abi.TOPIC_MINT_V2, "Mint(address,uint256,uint256)"),
+        (abi.TOPIC_BURN_V2, "Burn(address,uint256,uint256,address)"),
+        (abi.TOPIC_SYNC_V2, "Sync(uint112,uint112)"),
+        (abi.TOPIC_SYNC_SOLIDLY, "Sync(uint256,uint256)"),
         (abi.TOPIC_SWAP_V2, "Swap(address,uint256,uint256,uint256,uint256,address)"),
         (abi.TOPIC_SWAP_SOLIDLY, "Swap(address,address,uint256,uint256,uint256,uint256)"),
         (abi.TOPIC_SWAP_V3, "Swap(address,address,int256,int256,uint160,uint128,int24)"),

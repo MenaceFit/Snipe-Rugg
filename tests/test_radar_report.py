@@ -13,7 +13,7 @@ from snipe_rugg.evm.tokens import TokenInfo
 from snipe_rugg.radar import report
 from snipe_rugg.radar.desk import Kind
 from snipe_rugg.radar.hot import Heat, Ranking
-from snipe_rugg.radar.outcomes import FollowUp, Results
+from snipe_rugg.radar.outcomes import FollowUp, summarize
 from snipe_rugg.radar.pools import Pool
 from snipe_rugg.radar.safety import Check, Level, Safety
 from snipe_rugg.radar.scan import scan_chain
@@ -64,6 +64,13 @@ def test_chains_worth_a_scan() -> None:
     assert "snipe-rugg scan monad" in text
 
 
+def test_withdrawn_liquidity_has_its_own_column() -> None:
+    alerts = [*_follow_ups(3, 6, 3), *_follow_ups(4, 6, 0.0)[3:]]
+    lines = report.outcomes(summarize(alerts)).splitlines()
+    assert lines[0].split()[-1] == "withdrawn"
+    assert lines[2 if lines[1].startswith("-") else 1].split()[-2:] == ["25%", "25%"]
+
+
 def test_nothing_hot_is_said_plainly() -> None:
     assert "No chain" in report.hot(Ranking())
 
@@ -86,6 +93,20 @@ async def test_a_scan() -> None:
     assert " 3 " in line
     assert "3/0" in line
     assert "snipe-rugg follow --top" in text
+
+
+async def test_a_scan_tells_where_the_liquidity_was_withdrawn() -> None:
+    market = launch_market()
+    for number in range(2):
+        launch = Launch(market, number)
+        market.withdraw(launch.pool, block=launch.born + 20_000)
+        rpc = market.rpc()
+        text = report.scan(INK, await scan_chain(rpc, BlockClock(rpc), SETTINGS))
+        if number == 0:
+            assert "No runner" in text
+            assert "Left out, their liquidity was withdrawn: RUN0 x" in text
+    assert "Left out, their liquidity was withdrawn: " in text
+    assert "RUN1" in text
 
 
 async def test_a_scan_that_found_nothing() -> None:
@@ -210,5 +231,12 @@ async def test_whether_following_works() -> None:
     assert "proves nothing" in report.validation(INK, replace(result, luck=0.4))
     assert "bought nothing" in report.validation(INK, replace(result, chosen=Group([SHARP]), luck=None))
     assert "No runner" in report.validation(INK, replace(result, chosen=Group(), others=Group(), luck=None))
-    for few in (result.chosen.signals[:4], result.chosen.signals[:1] * 30):  # thirty purchases of one token are one result
-        assert "too few" in report.validation(INK, replace(result, chosen=Group([SHARP], few)))
+    for few, warning in (
+        (result.chosen.signals[:4], "unlikely to be luck, but 4 tokens are too few to conclude"),
+        (result.chosen.signals[:1] * 30, "unlikely to be luck, but 1 token is too few to conclude"),  # thirty purchases of it
+    ):
+        assert warning in report.validation(INK, replace(result, chosen=Group([SHARP], few)))
+    both_weak = report.validation(INK, replace(result, luck=0.4, chosen=Group([SHARP], result.chosen.signals[:4])))
+    assert "40% of the time: it proves nothing, and 4 tokens are too few to conclude" in both_weak
+    assert "4 tokens are too few" in report.validation(INK, replace(result, luck=None, chosen=Group([SHARP], result.chosen.signals[:4])))
+    assert "less than 1% of the time" in report.validation(INK, replace(result, luck=1 / 301))  # never "0%": 300 draws can't tell

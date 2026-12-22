@@ -23,6 +23,7 @@ from snipe_rugg.radar.validate import Validation
 _SYMBOL_WIDTH = 16
 _CONVINCING = 0.05
 _MANY_TOKENS = 20
+_TRAPS_SHOWN = 8
 """Below this many, a median or a share says more about luck than about the alerts."""
 _PARTS = {
     "repeat": "several finds", "precision": "buys few others", "wins": "win rate", "profit": "profit", "copy": "easy to copy"
@@ -91,7 +92,7 @@ def scan(chain: Chain, found: scans.Scan, *, limit: int = 15) -> str:
     effort = f"{found.seconds:.0f} s, {found.requests:,} requests"
     if not hunt.runners:
         looked = f"{count(hunt.tokens_seen, 'token')} traded, {len(hunt.rejected)} climbed without being real markets"
-        return f"No runner on {chain.name} in the last {period} ({looked}; {effort})."
+        return "\n".join([f"No runner on {chain.name} in the last {period} ({looked}; {effort}).", *_withdrawn(hunt.withdrawn)])
     now = hunt.tape.end.timestamp
     lines = [
         f"{count(len(hunt.runners), 'runner')} on {chain.name} in the last {period}, {found.early_buyers:,} early buyers ({effort})",
@@ -102,12 +103,21 @@ def scan(chain: Chain, found: scans.Scan, *, limit: int = 15) -> str:
             right={1, 2, 3, 4, 5},
         ),
     ]
+    lines += _withdrawn(hunt.withdrawn)
     if found.records_problem:
         lines += ["", f"The wallets' full records could not be read: {found.records_problem[:200]}"]
     if found.wallets:
         lines += ["", "Best early buyers", _ranked_wallets(found, limit)]
         lines += ["", "To follow the best of them live: snipe-rugg follow --top 10"]
     return "\n".join(lines)
+
+
+def _withdrawn(runners: Sequence[Runner]) -> list[str]:
+    if not runners:
+        return []
+    shown = ", ".join(f"{_symbol(r.token.symbol)} {multiple(r.multiple)}" for r in runners[:_TRAPS_SHOWN])
+    more = f" and {len(runners) - _TRAPS_SHOWN} more" if len(runners) > _TRAPS_SHOWN else ""
+    return ["", f"Left out, their liquidity was withdrawn: {shown}{more}"]
 
 
 def _runner_row(runner: Runner, found: scans.Scan, now: int) -> tuple[object, ...]:
@@ -260,6 +270,7 @@ def outcomes(results: Sequence[Results]) -> str:
         "",
         "Prices against the one when the first alert about a token was sent: the median token at each moment, the best",
         "price it reached, then the share of tokens that reached x2 and x5, and of those now worth half or less.",
+        "Withdrawn: the liquidity left, nobody can sell any more; these count as lost.",
         "Fees and slippage not included.",
     ]
     if any(r.tokens < _MANY_TOKENS for r in results):
@@ -271,11 +282,11 @@ def _results(what: str, rows: Sequence[tuple[str, Results]]) -> str:
     cells = [
         (
             name, r.tokens, *(multiple(r.median[mark]) if mark in r.median else "-" for mark in MARKS), multiple(r.best),
-            *(f"{share:.0%}" for share in r.reached.values()), f"{r.lost_half:.0%}",
+            *(f"{share:.0%}" for share in r.reached.values()), f"{r.lost_half:.0%}", f"{r.withdrawn:.0%}",
         )
         for name, r in rows
     ]
-    return table([what, "tokens", *(f"after {mark}" for mark in MARKS), "best", "to x2", "to x5", "lost half"], cells, right=range(1, 10))
+    return table([what, "tokens", *(f"after {mark}" for mark in MARKS), "best", "to x2", "to x5", "lost half", "withdrawn"], cells, right=range(1, 11))
 
 
 def validation(chain: Chain, result: Validation) -> str:
@@ -301,15 +312,22 @@ def validation(chain: Chain, result: Validation) -> str:
         together = results_of(None, agreed)
         lines.append(f"Of these tokens, {together.tokens} had several of the chosen people in: {_in_short(together)}.")
     lines.append("")
-    if result.luck is not None:
-        convincing = "unlikely to be luck" if result.luck <= _CONVINCING else "it proves nothing"
-        lines.append(f"As many people drawn at random do as well {result.luck:.0%} of the time: {convincing}.")
-    if results["chosen"].tokens < _MANY_TOKENS:
-        lines.append(f"{count(results['chosen'].tokens, 'token')}: too few to conclude anything on this alone.")
+    lines += _verdict(result.luck, results["chosen"].tokens)
     if result.unmeasured:
         lines.append(f"{count(result.unmeasured, 'purchase')} could not be followed, too recent or in a pool nobody else used.")
     return "\n".join([*lines, "Fees and slippage are not included; one period says little about the next."])
 
 
+def _verdict(luck: float | None, tokens: int) -> list[str]:
+    few = f"{count(tokens, 'token')} {'is' if tokens == 1 else 'are'} too few to conclude anything on this alone"
+    if luck is None:
+        return [f"{few}."] if tokens < _MANY_TOKENS else []
+    often = "less than 1%" if luck < 0.01 else f"{luck:.0%}"
+    convincing = luck <= _CONVINCING
+    verdict = "unlikely to be luck" if convincing else "it proves nothing"
+    reserve = f", {'but' if convincing else 'and'} {few}" if tokens < _MANY_TOKENS else ""
+    return [f"As many people drawn at random do as well {often} of the time: {verdict}{reserve}."]
+
+
 def _in_short(r: Results) -> str:
-    return f"best {multiple(r.best)}, {r.reached[2]:.0%} reached x2, {r.lost_half:.0%} lost half"
+    return f"best {multiple(r.best)}, {r.reached[2]:.0%} reached x2, {r.lost_half:.0%} lost half, {r.withdrawn:.0%} withdrawn"

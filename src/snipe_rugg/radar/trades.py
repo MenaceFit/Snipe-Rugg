@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -158,9 +158,10 @@ async def read_ledger(
     max_receipts: int = 5_000,
     max_calls: int = 400,
     dead_after: int = DAY,
+    worthless: Collection[str] = (),
 ) -> Ledger:
     """The record of each wallet over the tape's period, or as much of its end as
-    `max_calls` log queries can cover."""
+    `max_calls` log queries can cover. `worthless`: tokens nobody can sell any more."""
     end = tape.end.number
     affordable = max_calls * rpc.log_span // 2
     from_block = max(tape.start.number, end - affordable + 1)
@@ -202,7 +203,7 @@ async def read_ledger(
             records[movement.wallet].movements.append(movement)
     for record in records.values():
         _set_baits_apart(record)
-        record.positions = _positions(record, money, tape, dead_after)
+        record.positions = _positions(record, money, tape, dead_after, worthless)
     return Ledger(records, transfers)
 
 
@@ -385,7 +386,9 @@ def _set_baits_apart(record: WalletRecord) -> None:
 # -- positions -------------------------------------------------------------------------
 
 
-def _positions(record: WalletRecord, money: Money, tape: Tape, dead_after: int) -> list[Position]:
+def _positions(
+    record: WalletRecord, money: Money, tape: Tape, dead_after: int, worthless: Collection[str]
+) -> list[Position]:
     positions: dict[str, Position] = {}
     for trade in record.trades:
         position = positions.get(trade.token)
@@ -410,7 +413,7 @@ def _positions(record: WalletRecord, money: Money, tape: Tape, dead_after: int) 
             position.certain = False
         remaining = position.bought - position.sold
         if remaining > tolerance:
-            worth = _resale_value(money, tape, token, remaining, dead_after)
+            worth = 0.0 if token in worthless else _resale_value(money, tape, token, remaining, dead_after)
             if worth is None:
                 position.certain = False
             else:

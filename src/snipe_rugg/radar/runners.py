@@ -10,17 +10,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import statistics
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from snipe_rugg.evm.abi import ZERO_ADDRESS
 from snipe_rugg.evm.blocks import BlockClock
-from snipe_rugg.evm.decode import Transfer
+from snipe_rugg.evm.decode import Swap, Transfer
 from snipe_rugg.evm.history import find_births
 from snipe_rugg.evm.rpc import EvmRpc, EvmRpcError, NoUsableEndpoint
 from snipe_rugg.evm.tokens import TokenInfo, describe_tokens
-from snipe_rugg.radar.early import Buy, EarlyTrading, read_early_trading, read_prices
+from snipe_rugg.radar.early import Buy, EarlyTrading, read_early_trading, read_prices, swaps_of
+from snipe_rugg.radar.liquidity import when_withdrawn
 from snipe_rugg.radar.money import ONE_COIN, Money, appraise
 from snipe_rugg.radar.pools import Pool, PoolBook
 from snipe_rugg.radar.settings import RadarSettings
@@ -57,6 +58,8 @@ class Runner:
     last_time: int
     trading: EarlyTrading
     early_buys: list[Buy]
+    withdrawn_time: int | None = None
+    """When its liquidity left, after which nobody could sell."""
 
     @property
     def multiple(self) -> float:
@@ -64,7 +67,7 @@ class Runner:
 
     @property
     def now_vs_peak(self) -> float:
-        return self.last_price / self.peak_price
+        return 0.0 if self.withdrawn_time else self.last_price / self.peak_price
 
     @property
     def peak_value(self) -> float:
@@ -84,6 +87,8 @@ class Hunt:
     births_known: bool = True
     """False when no node remembers what existed as the period began: new tokens are guesses."""
     runners: list[Runner] = field(default_factory=list)
+    withdrawn: list[Runner] = field(default_factory=list)
+    """Those that took off until somebody took the liquidity away: no find to be proud of."""
     rejected: dict[str, str] = field(default_factory=dict)
     """Tokens whose price took off but that aren't real runners, and why."""
 
@@ -142,7 +147,8 @@ async def hunt_runners(
 
     found = await asyncio.gather(*(investigate(c) for c in candidates))
     runners = sorted((r for r in found if r), key=lambda r: r.multiple, reverse=True)
-    hunt.runners = runners[: settings.max_runners]
+    hunt.withdrawn = [r for r in runners if r.withdrawn_time]
+    hunt.runners = [r for r in runners if not r.withdrawn_time][: settings.max_runners]
     return hunt
 
 
@@ -283,6 +289,7 @@ async def _investigate(rpc: EvmRpc, hunt: Hunt, candidate: Candidate, settings: 
     if peak_price < start_price * settings.min_multiple:
         return None
     last_index, last_price = candidate.path[-1]
+    gone = await _withdrawn(rpc, hunt, token, tape.windows[last_index].from_block)
     return Runner(
         token=candidate.info,
         pools=hunt.book.of_token(token),
@@ -297,7 +304,21 @@ async def _investigate(rpc: EvmRpc, hunt: Hunt, candidate: Candidate, settings: 
         last_time=tape.windows[last_index].timestamp,
         trading=trading,
         early_buys=early_buys,
+        withdrawn_time=tape.time_of(gone) if gone else None,
     )
+
+
+async def _withdrawn(rpc: EvmRpc, hunt: Hunt, token: str, last_seen: int) -> int | None:
+    """The block its liquidity left in, before the end of the period."""
+    end = hunt.tape.end.number
+    pools = {pool.id: pool for pool in hunt.book.of_token(token)}
+    trades: dict[str, list[Swap]] = defaultdict(list)
+    for swap in await swaps_of(rpc, pools.values(), last_seen, end):
+        trades[swap.pool].append(swap)
+    if not trades:
+        return None
+    main = max(trades, key=lambda pool: len(trades[pool]))
+    return await when_withdrawn(rpc, token, pools[main], trades[main][-1], end)
 
 
 async def _peak_between_samples(

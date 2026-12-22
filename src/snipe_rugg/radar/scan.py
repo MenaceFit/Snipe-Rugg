@@ -5,7 +5,7 @@ import logging
 import math
 import statistics
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -21,12 +21,15 @@ from snipe_rugg.radar.clusters import (
 from snipe_rugg.radar.runners import Hunt, hunt_runners
 from snipe_rugg.radar.score import Hit, Score, collect_hits, score_wallet
 from snipe_rugg.radar.settings import RadarSettings
+from snipe_rugg.radar.text import count
 from snipe_rugg.radar.trades import Ledger, WalletRecord, read_ledger
 
 logger = logging.getLogger(__name__)
 
 BOT, INSIDER, SIDE_WALLET, SNIPER = "BOT-LIKE", "POSSIBLE INSIDER", "POSSIBLE SIDE WALLET", "SNIPER"
+RISKY = "HIGH-RISK REPEATED PATTERN"
 _SNIPER_SECONDS = 5
+_TRAPS_REPEATED = 2
 _READ_PER_TEAM = 3
 
 
@@ -134,7 +137,8 @@ async def people_among(rpc: EvmRpc, scan: Scan, wallets: Sequence[str], wanted: 
 
 async def _ledger(rpc: EvmRpc, scan: Scan, wallets: Sequence[str]) -> Ledger:
     try:
-        return await read_ledger(rpc, scan.hunt.book, scan.hunt.money, scan.hunt.tape, wallets)
+        worthless = {runner.token.address for runner in scan.hunt.withdrawn}
+        return await read_ledger(rpc, scan.hunt.book, scan.hunt.money, scan.hunt.tape, wallets, worthless=worthless)
     except EvmRpcError as exc:
         logger.warning("records_unreadable", extra={"fields": {"error": str(exc)[:200]}})
         scan.records_problem = str(exc)
@@ -143,6 +147,7 @@ async def _ledger(rpc: EvmRpc, scan: Scan, wallets: Sequence[str]) -> Ledger:
 
 def _rank(scan: Scan, hits: dict[str, list[Hit]], wallets: Sequence[str], ledger: Ledger) -> list[RankedWallet]:
     cluster_of = {wallet: i for i, cluster in enumerate(scan.clusters) for wallet in cluster.wallets}
+    trapped = _early_where_liquidity_left(scan.hunt)
     ranked = []
     for wallet in wallets:
         own, record = hits[wallet], ledger.records.get(wallet)
@@ -153,9 +158,22 @@ def _rank(scan: Scan, hits: dict[str, list[Hit]], wallets: Sequence[str], ledger
         if entry.cluster is not None:
             entry.labels.append(SIDE_WALLET)
             entry.reasons += scan.clusters[entry.cluster].reasons
+        if traps := trapped.get(wallet):
+            entry.reasons.append(f"early on {count(len(traps), 'token')} whose liquidity was then withdrawn: {', '.join(traps[:5])}")
+            if len(traps) >= max(_TRAPS_REPEATED, len(own)):
+                entry.labels.append(RISKY)
         if record is not None and record.too_busy:
             entry.labels.append(BOT)
         if statistics.median(h.seconds_after_first_trade for h in own) <= _SNIPER_SECONDS:
             entry.labels.append(SNIPER)
         ranked.append(entry)
     return sorted(ranked, key=lambda w: w.score, reverse=True)
+
+
+def _early_where_liquidity_left(hunt: Hunt) -> dict[str, list[str]]:
+    """The tokens' symbols, by wallet: once is bad luck, more looks like the operator's own wallets."""
+    trapped: dict[str, list[str]] = defaultdict(list)
+    for runner in hunt.withdrawn:
+        for wallet in dict.fromkeys(buy.wallet for buy in runner.early_buys):
+            trapped[wallet].append(runner.token.symbol)
+    return trapped

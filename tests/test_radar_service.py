@@ -129,6 +129,13 @@ async def test_a_token_is_checked_on_demand(bench: Bench) -> None:
     assert safety.level is Level.DANGER
 
 
+async def test_a_token_looked_for_on_the_wrong_chain(bench: Bench) -> None:
+    """Nothing there is not "no known trap found"."""
+    radar = bench.radar()
+    with pytest.raises(ValueError, match="no token at this address"):
+        await radar.check(await radar.chain("ink"), addr(0xDEAD5))
+
+
 async def test_major_chains_are_left_out_unless_asked_for(bench: Bench) -> None:
     base = launch_market(chain_id=8453)
     bench.registry = Registry([*bench.registry, bench.web.add_chain("base", base.node)])

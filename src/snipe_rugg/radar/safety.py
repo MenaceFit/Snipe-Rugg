@@ -37,6 +37,7 @@ from snipe_rugg.evm.decode import Swap, Transfer
 from snipe_rugg.evm.rpc import EvmRpc, EvmRpcError
 from snipe_rugg.evm.tokens import TokenInfo
 from snipe_rugg.radar.early import swaps_of, transfers_of
+from snipe_rugg.radar.liquidity import when_withdrawn
 from snipe_rugg.radar.money import Money
 from snipe_rugg.radar.pools import Pool, PoolBook
 
@@ -123,7 +124,7 @@ async def check_token(rpc: EvmRpc, clock: BlockClock, book: PoolBook, money: Mon
         _check_tax(market),
         *await _check_contract(rpc, token.address),
         await _check_holders(rpc, token, transfers, balances),
-        await _check_liquidity(rpc, money, token.address, pools, swaps, head.timestamp),
+        await _check_liquidity(rpc, money, token.address, pools, swaps, head.number, head.timestamp),
         await _check_withdrawal(rpc, pools, swaps),
     ]
     return Safety(token, checks)
@@ -251,7 +252,7 @@ def _check_tax(market: _Market) -> Check:
 
 
 async def _check_contract(rpc: EvmRpc, token: str) -> list[Check]:
-    code = (await rpc.get_codes([token])).get(token, "").lower()
+    code = (await rpc.get_codes([token])).get(token, "").lower().removeprefix("0x")
     slots = await rpc.batch([("eth_getStorageAt", [token, slot, "latest"]) for slot in (IMPLEMENTATION_SLOT, BEACON_SLOT)])
     behind = [address_from_word(value) for value in slots if value and to_uint(value[2:]) != 0]
     if len(code) <= _CLONE_SIZE * 2 and (clone := _CLONE.search(code)):
@@ -310,12 +311,16 @@ async def _check_holders(
 
 
 async def _check_liquidity(
-    rpc: EvmRpc, money: Money, token: str, pools: Sequence[Pool], swaps: Iterable[Swap], now: int
+    rpc: EvmRpc, money: Money, token: str, pools: Sequence[Pool], swaps: Iterable[Swap], head: int, now: int
 ) -> Check:
     latest = {swap.pool: swap for swap in swaps}
     if not latest:
         return Check("liquidity", Level.UNKNOWN, "no recent trade to measure its liquidity on")
     traded = [pool for pool in pools if pool.id in latest]
+    left = [await when_withdrawn(rpc, token, pool, latest[pool.id], head) for pool in traded]
+    if all(left):
+        return Check("liquidity", Level.DANGER, "its liquidity was withdrawn: nobody can sell it any more")
+    traded = [pool for pool, block in zip(traded, left, strict=True) if block is None]
     answers = await rpc.multicall([(pool.other(token), SEL_BALANCE_OF + encode_address(pool.emitter)) for pool in traded])
     deepest = 0.0
     for pool, answer in zip(traded, answers, strict=True):

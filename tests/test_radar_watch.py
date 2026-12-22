@@ -227,9 +227,10 @@ async def test_a_wallet_followed_while_running_is_picked_up(world: World) -> Non
     coin = world.coin()
     async with _running(world.watch()):
         await world.store.follow(BOB, name="newcomer")
-        await _a_while()
-        world.buy(BOB, coin)
-        await _until(lambda: world.about("newcomer"))
+        async with asyncio.timeout(20):  # picked up in its own time, much longer on a busy machine
+            while not world.about("newcomer"):
+                world.buy(BOB, coin)
+                await _a_while()
 
 
 async def test_a_message_that_cannot_be_delivered_does_not_stop_the_watch(world: World) -> None:

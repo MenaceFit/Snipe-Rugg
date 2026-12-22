@@ -200,3 +200,18 @@ async def test_a_scan_of_a_past_period_ignores_what_came_after() -> None:
     rpc = market.rpc()
     hunt = await hunt_runners(rpc, BlockClock(rpc), SETTINGS, until=market.node.time_of(2 * DAY))
     assert hunt.runners == []
+
+
+async def test_a_token_whose_liquidity_was_withdrawn_is_told_apart() -> None:
+    market = _market()
+    born = DAY + 10 * HOUR
+    token = market.token("BIRCAT", born=born)
+    pool = market.pool(token, kind="v4")
+    buyers = run_up(market, pool, token, start=born + 30, prices=climb(LAUNCH, 40 * LAUNCH, 300, hold=70))
+    market.withdraw(pool, block=born + 10 * HOUR)
+    hunt = await _hunt(market)
+    assert hunt.runners == []
+    [gone] = hunt.withdrawn
+    assert (gone.token.symbol, gone.withdrawn_time) == ("BIRCAT", market.node.time_of(born + 10 * HOUR))
+    assert gone.now_vs_peak == 0
+    assert gone.early_buys[0].wallet == buyers[0]

@@ -146,6 +146,8 @@ class Radar:
     async def check(self, chain: Chain, token: str) -> Safety:
         address = clean_address(token)
         async with self.network.visit(chain) as rpc:
+            if len((await rpc.get_codes([address])).get(address, "")) == 2:
+                raise ValueError(f"There is no token at this address on {chain.name}: is it on another chain?")
             market = ChainWatcher(chain, rpc, Desk())
             await market.refresh_prices()
             info = (await describe_tokens(rpc, [address]))[address]

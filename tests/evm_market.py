@@ -141,6 +141,32 @@ class FakeMarket:
         self.node.seal_receipt(tx, sender=trader, to=ROUTER, value=quantities[0] if native else 0)
         return tx
 
+    def withdraw(
+        self, pool: str, *, block: int, share: float = 1.0, tx: str | None = None, ticks: tuple[int, int] = (-887_200, 887_200)
+    ) -> str:
+        """Take `share` of a pool's liquidity out; put some in when negative."""
+        tx = tx or tx_hash(next(self._transactions))
+        kind, amount = self.pools[pool][2], round(share * self.liquidity.get(pool, 10**20))
+        low, high = (signed_word(tick) for tick in ticks)
+        who, money = abi.topic_from_address(ROUTER), abi.encode_uint(10**18)
+        if kind == "v4":
+            data = low + high + signed_word(-amount) + signed_word(0)
+            self.node.add_log(
+                address=POOL_MANAGER, topics=[abi.TOPIC_LIQUIDITY_V4, pool, who], data="0x" + data, block=block, tx=tx
+            )
+        elif kind == "v3":
+            topic, first = (abi.TOPIC_BURN_V3, "") if amount > 0 else (abi.TOPIC_MINT_V3, who[2:])
+            data = first + abi.encode_uint(abs(amount)) + money * 2
+            self.node.add_log(address=pool, topics=[topic, who, "0x" + low, "0x" + high], data="0x" + data, block=block, tx=tx)
+        else:
+            left = abi.encode_uint(round((1 - share) * 10**18))
+            self.node.add_log(address=pool, topics=[abi.TOPIC_SYNC_V2], data="0x" + left * 2, block=block, tx=tx)
+            topics = [abi.TOPIC_BURN_V2, who, who] if share > 0 else [abi.TOPIC_MINT_V2, who]
+            moved = abi.encode_uint(round(abs(share) * 10**18))
+            self.node.add_log(address=pool, topics=topics, data="0x" + moved * 2, block=block, tx=tx)
+        self.node.seal_receipt(tx, sender=ROUTER, to=ROUTER)
+        return tx
+
     def _swap_log(self, pool: str, kind: str, in0: int, in1: int, block: int, tx: str) -> None:
         price = abi.encode_uint(int(math.sqrt(abs(in1) / abs(in0)) * 2**96))
         rest = abi.encode_uint(self.liquidity.get(pool, 10**20)) + signed_word(0)
