@@ -1,0 +1,2997 @@
+[
+  {
+    "chain_id": 8453,
+    "key": "base",
+    "name": "Base",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://base.public.blockpi.network/v1/rpc/public",
+      "https://rpc.baseazul.dev",
+      "https://xrpc.cl/base"
+    ],
+    "explorer": "https://basescan.org",
+    "geckoterminal": "base",
+    "swaps_per_hour": 159480.0
+  },
+  {
+    "chain_id": 4663,
+    "key": "robinhood",
+    "name": "Robinhood Chain",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://robinhood.api.pocket.network",
+      "https://rpc.mainnet.chain.robinhood.com",
+      "https://rpc-robinhood.blockmachine.io",
+      "https://robinhood.daybreak-rpc.network",
+      "https://robinhood-mainnet-rpc.blockreq.com/v1/rpc/public",
+      "https://robinhood-mainnet.gateway.tatum.io",
+      "https://robinhood.drpc.org"
+    ],
+    "explorer": "https://robinhoodchain.blockscout.com",
+    "geckoterminal": "robinhood",
+    "swaps_per_hour": 99720.0
+  },
+  {
+    "chain_id": 964,
+    "key": "bittensor-evm",
+    "name": "Subtensor EVM",
+    "native_symbol": "TAO",
+    "rpc_urls": [
+      "https://lite.chain.opentensor.ai",
+      "https://rpc.blockmachine.io",
+      "https://rpc.iteradian.com/rpc/public/bittensor-evm"
+    ],
+    "aliases": [
+      "bittensor-evm-mainnet"
+    ],
+    "swaps_per_hour": 50400.0
+  },
+  {
+    "chain_id": 143,
+    "key": "monad",
+    "name": "Monad",
+    "native_symbol": "MON",
+    "rpc_urls": [
+      "https://rpc3.monad.xyz",
+      "https://monad-rpc.huginn.tech",
+      "https://rpc2.monad.xyz",
+      "https://monad-mainnet-rpc.spidernode.net",
+      "https://infra.originstake.com/monad/evm",
+      "https://monad-mainnet.api.onfinality.io/public",
+      "https://monad-mainnet.gateway.tatum.io",
+      "https://rpc.monad.xyz"
+    ],
+    "explorer": "https://monadvision.com",
+    "geckoterminal": "monad",
+    "swaps_per_hour": 39227.6
+  },
+  {
+    "chain_id": 99901,
+    "key": "elysium",
+    "name": "Elysium",
+    "native_symbol": "HYPE",
+    "rpc_urls": [
+      "https://rpc.elysium.kinetiq.xyz"
+    ],
+    "explorer": "https://elysium.kinetiq.xyz",
+    "geckoterminal": "elysium",
+    "swaps_per_hour": 34139.0
+  },
+  {
+    "chain_id": 42161,
+    "key": "arbitrum",
+    "name": "Arbitrum One",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://arb1.arbitrum.io/rpc",
+      "https://arbitrum-one-rpc.blockreq.com/v1/rpc/public",
+      "https://arbitrum.daybreak-rpc.network",
+      "https://arbitrum.drpc.org",
+      "https://xrpc.cl/arbitrum"
+    ],
+    "explorer": "https://arbiscan.io",
+    "geckoterminal": "arbitrum",
+    "aliases": [
+      "arb1"
+    ],
+    "swaps_per_hour": 25466.7
+  },
+  {
+    "chain_id": 369,
+    "key": "pulsechain",
+    "name": "PulseChain",
+    "native_symbol": "PLS",
+    "rpc_urls": [
+      "https://rpc.pulsechain.com",
+      "https://rpc.degenprotocol.io",
+      "https://pls-rpc369.xyz",
+      "https://rpc.pulsechainrpc.com",
+      "https://rpc.pulseheartbeat.com",
+      "https://sophia-rpc.mijk.pro"
+    ],
+    "explorer": "https://ipfs.scan.pulsechain.com",
+    "geckoterminal": "pulsechain",
+    "aliases": [
+      "pls",
+      "pulse"
+    ],
+    "swaps_per_hour": 18769.4
+  },
+  {
+    "chain_id": 57073,
+    "key": "ink",
+    "name": "Ink",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc-qnd.inkonchain.com",
+      "https://rpc-gel.inkonchain.com",
+      "https://ink.drpc.org",
+      "https://ink.api.pocket.network",
+      "https://57073.rpc.thirdweb.com"
+    ],
+    "explorer": "https://explorer.inkonchain.com",
+    "geckoterminal": "ink",
+    "swaps_per_hour": 13309.1
+  },
+  {
+    "chain_id": 10,
+    "key": "optimism",
+    "name": "OP",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://optimism.public.blockpi.network/v1/rpc/public",
+      "https://optimism.drpc.org",
+      "https://mainnet.optimism.io",
+      "https://optimism-rpc.blockreq.com/v1/rpc/public",
+      "https://xrpc.cl/optimism"
+    ],
+    "explorer": "https://optimistic.etherscan.io",
+    "geckoterminal": "optimism",
+    "aliases": [
+      "oeth"
+    ],
+    "swaps_per_hour": 11942.3
+  },
+  {
+    "chain_id": 137,
+    "key": "polygon_pos",
+    "name": "Polygon",
+    "native_symbol": "POL",
+    "rpc_urls": [
+      "https://rpc-mainnet.matic.quiknode.pro",
+      "https://polygon-bor-rpc.blockreq.com/v1/rpc/public",
+      "https://polygon.drpc.org"
+    ],
+    "explorer": "https://polygonscan.com",
+    "geckoterminal": "polygon_pos",
+    "aliases": [
+      "pol",
+      "polygon"
+    ],
+    "swaps_per_hour": 11719.8
+  },
+  {
+    "chain_id": 1,
+    "key": "eth",
+    "name": "Ethereum",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://cloudflare-eth.com",
+      "https://rpc.mevblocker.io",
+      "https://xrpc.cl/eth"
+    ],
+    "explorer": "https://etherscan.io",
+    "geckoterminal": "eth",
+    "aliases": [
+      "ethereum"
+    ],
+    "swaps_per_hour": 11103.0
+  },
+  {
+    "chain_id": 196,
+    "key": "x-layer",
+    "name": "X Layer",
+    "native_symbol": "OKB",
+    "rpc_urls": [
+      "https://xlayer.drpc.org",
+      "https://rpc.xlayer.tech",
+      "https://xlayerrpc.okx.com",
+      "https://196.rpc.thirdweb.com",
+      "https://xlayer-mainnet.rpc.sentio.xyz"
+    ],
+    "explorer": "https://www.oklink.com/xlayer",
+    "geckoterminal": "x-layer",
+    "aliases": [
+      "okb"
+    ],
+    "swaps_per_hour": 10836.4
+  },
+  {
+    "chain_id": 6714,
+    "key": "anubis",
+    "name": "ANUBIS",
+    "native_symbol": "gasDAI",
+    "rpc_urls": [
+      "https://rpc.anubispace.org"
+    ],
+    "explorer": "https://browser.anubispace.org",
+    "geckoterminal": "anubis",
+    "aliases": [
+      "anubi"
+    ],
+    "swaps_per_hour": 7920.7
+  },
+  {
+    "chain_id": 252,
+    "key": "fraxtal",
+    "name": "Fraxtal",
+    "native_symbol": "FRAX",
+    "rpc_urls": [
+      "https://rpc.frax.com",
+      "https://fraxtal.api.pocket.network",
+      "https://fraxtal.drpc.org",
+      "https://frax-mainnet.rpc.sentio.xyz"
+    ],
+    "explorer": "https://fraxscan.com",
+    "geckoterminal": "fraxtal",
+    "aliases": [
+      "frax"
+    ],
+    "swaps_per_hour": 7293.7
+  },
+  {
+    "chain_id": 999,
+    "key": "hyperevm",
+    "name": "HyperEVM",
+    "native_symbol": "HYPE",
+    "rpc_urls": [
+      "https://hyperliquid.api.onfinality.io/evm/public",
+      "https://hyperliquid-json-rpc.stakely.io",
+      "https://rpc.hyperliquid.xyz/evm",
+      "https://hyperliquid.rpc.blxrbdn.com",
+      "https://rpc.hypurrscan.io",
+      "https://hyperliquid.drpc.org"
+    ],
+    "explorer": "https://hyperevmscan.io",
+    "geckoterminal": "hyperevm",
+    "aliases": [
+      "hyperliquid"
+    ],
+    "swaps_per_hour": 6932.7
+  },
+  {
+    "chain_id": 130,
+    "key": "unichain",
+    "name": "Unichain",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.unichain.org",
+      "https://unichain-rpc.blockreq.com/v1/rpc/public",
+      "https://unichain.drpc.org",
+      "https://unichain-mainnet.gateway.tatum.io",
+      "https://130.rpc.thirdweb.com"
+    ],
+    "explorer": "https://uniscan.xyz",
+    "geckoterminal": "unichain",
+    "swaps_per_hour": 4690.9
+  },
+  {
+    "chain_id": 204,
+    "key": "opbnb",
+    "name": "opBNB",
+    "native_symbol": "BNB",
+    "rpc_urls": [
+      "https://opbnb-mainnet-rpc.bnbchain.org",
+      "https://opbnb-rpc.blockreq.com/v1/rpc/public",
+      "https://opbnb.api.pocket.network"
+    ],
+    "explorer": "https://opbnbscan.com",
+    "geckoterminal": "opbnb",
+    "aliases": [
+      "obnb",
+      "op_bnb"
+    ],
+    "swaps_per_hour": 3585.6
+  },
+  {
+    "chain_id": 97477,
+    "key": "doma",
+    "name": "Doma",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.doma.xyz",
+      "https://doma.drpc.org"
+    ],
+    "explorer": "https://explorer.doma.xyz",
+    "geckoterminal": "doma",
+    "swaps_per_hour": 3432.4
+  },
+  {
+    "chain_id": 25,
+    "key": "cro",
+    "name": "Cronos",
+    "native_symbol": "CRO",
+    "rpc_urls": [
+      "https://evm.cronos.org",
+      "https://rpc.vvs.finance",
+      "https://evm.cronos.com",
+      "https://cronos-rpc.blockreq.com/v1/rpc/public",
+      "https://cro-mainnet.gateway.tatum.io",
+      "https://cronos.drpc.org",
+      "https://cronos.rpc.sentio.xyz"
+    ],
+    "explorer": "https://explorer.cronos.com",
+    "geckoterminal": "cro",
+    "aliases": [
+      "cronos"
+    ],
+    "swaps_per_hour": 3145.6
+  },
+  {
+    "chain_id": 43114,
+    "key": "avax",
+    "name": "Avalanche C-Chain",
+    "native_symbol": "AVAX",
+    "rpc_urls": [
+      "https://avalanche.api.onfinality.io/public/ext/bc/C/rpc",
+      "https://avalanche-rpc.blockreq.com/v1/rpc/public",
+      "https://api.avax.network/ext/bc/C/rpc",
+      "https://xrpc.cl/avalanche",
+      "https://avalanche.drpc.org"
+    ],
+    "explorer": "https://snowscan.xyz",
+    "geckoterminal": "avax",
+    "aliases": [
+      "avalanche"
+    ],
+    "swaps_per_hour": 2842.1
+  },
+  {
+    "chain_id": 5042,
+    "key": "arc",
+    "name": "Arc",
+    "native_symbol": "USDC",
+    "rpc_urls": [
+      "https://rpc.mainnet.arc.io",
+      "https://rpc.quicknode.mainnet.arc.io",
+      "https://rpc-arc.blockmachine.io",
+      "https://arc.nodely.dev",
+      "https://rpc.blockdaemon.mainnet.arc.io",
+      "https://arc-rpc.blockreq.com/v1/rpc/public",
+      "https://rpc.drpc.mainnet.arc.io",
+      "https://arc.drpc.org"
+    ],
+    "explorer": "https://explorer.arc.io/",
+    "geckoterminal": "arc",
+    "swaps_per_hour": 2664.0
+  },
+  {
+    "chain_id": 201022,
+    "key": "fonchain",
+    "name": "FONChain",
+    "native_symbol": "FON",
+    "rpc_urls": [
+      "https://fsc-dataseed2.fonscan.io",
+      "https://fsc-dataseed1.fonscan.io",
+      "https://fsc-dataseed4.fonscan.io"
+    ],
+    "explorer": "https://fonscan.io",
+    "geckoterminal": "fonchain",
+    "aliases": [
+      "fsc"
+    ],
+    "swaps_per_hour": 1978.4
+  },
+  {
+    "chain_id": 100,
+    "key": "xdai",
+    "name": "Gnosis",
+    "native_symbol": "XDAI",
+    "rpc_urls": [
+      "https://rpc.gnosis.gateway.fm",
+      "https://gnosis.api.pocket.network",
+      "https://rpc.gnosischain.com",
+      "https://rpc.ap-southeast-1.gateway.fm/v4/gnosis/non-archival/mainnet",
+      "https://gnosis.oat.farm",
+      "https://gno-mainnet.gateway.tatum.io",
+      "https://gnosis.drpc.org"
+    ],
+    "explorer": "https://gnosisscan.io",
+    "geckoterminal": "xdai",
+    "aliases": [
+      "gno",
+      "gnosis"
+    ],
+    "swaps_per_hour": 1789.3
+  },
+  {
+    "chain_id": 480,
+    "key": "world-chain",
+    "name": "World Chain",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://sparkling-autumn-dinghy.worldchain-mainnet.quiknode.pro",
+      "https://worldchain-mainnet.g.alchemy.com/public",
+      "https://worldchain.drpc.org",
+      "https://480.rpc.thirdweb.com"
+    ],
+    "explorer": "https://worldscan.org",
+    "geckoterminal": "world-chain",
+    "aliases": [
+      "wc"
+    ],
+    "swaps_per_hour": 1618.2
+  },
+  {
+    "chain_id": 14,
+    "key": "flare",
+    "name": "Flare",
+    "native_symbol": "FLR",
+    "rpc_urls": [
+      "https://rpc.ankr.com/flare",
+      "https://flare-mainnet.gateway.tatum.io",
+      "https://flare.drpc.org",
+      "https://flare-api.flare.network/ext/C/rpc",
+      "https://flare.rpc.thirdweb.com"
+    ],
+    "explorer": "https://flare-explorer.flare.network",
+    "geckoterminal": "flare",
+    "aliases": [
+      "flr"
+    ],
+    "swaps_per_hour": 1476.5
+  },
+  {
+    "chain_id": 169,
+    "key": "manta-pacific",
+    "name": "Manta Pacific",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://pacific-rpc.manta.network/http",
+      "https://manta-pacific.calderachain.xyz/http",
+      "https://manta-pacific-gascap.calderachain.xyz/http",
+      "https://r1.pacific.manta.systems/http",
+      "https://manta-pacific.drpc.org",
+      "https://manta-pacific-mainnet.rpc.sentio.xyz"
+    ],
+    "explorer": "https://pacific-explorer.manta.network",
+    "geckoterminal": "manta-pacific",
+    "aliases": [
+      "manta"
+    ],
+    "swaps_per_hour": 1174.5
+  },
+  {
+    "chain_id": 42220,
+    "key": "celo",
+    "name": "Celo",
+    "native_symbol": "CELO",
+    "rpc_urls": [
+      "https://rpc.ankr.com/celo",
+      "https://forno.celo.org",
+      "https://celo-json-rpc.stakely.io",
+      "https://celo-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://celoscan.io",
+    "geckoterminal": "celo",
+    "swaps_per_hour": 1090.9
+  },
+  {
+    "chain_id": 1672,
+    "key": "pharos",
+    "name": "Pharos",
+    "native_symbol": "PROS",
+    "rpc_urls": [
+      "https://infra.originstake.com/pharos/evm",
+      "https://rpc.pharos.xyz",
+      "https://pharos.drpc.org"
+    ],
+    "explorer": "https://pharosscan.xyz",
+    "geckoterminal": "pharos",
+    "swaps_per_hour": 939.1
+  },
+  {
+    "chain_id": 146,
+    "key": "sonic",
+    "name": "Sonic",
+    "native_symbol": "S",
+    "rpc_urls": [
+      "https://rpc.soniclabs.com",
+      "https://sonic-json-rpc.stakely.io",
+      "https://sonic-mainnet.gateway.tatum.io",
+      "https://sonic.api.pocket.network",
+      "https://sonic-mainnet.rpc.sentio.xyz"
+    ],
+    "explorer": "https://sonicscan.org",
+    "geckoterminal": "sonic",
+    "swaps_per_hour": 922.6
+  },
+  {
+    "chain_id": 2818,
+    "key": "morph-l2",
+    "name": "Morph",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc-quicknode.morph.network",
+      "https://rpc-quicknode.morphl2.io",
+      "https://rpc-bgw.morph.network",
+      "https://rpc.morphl2.io",
+      "https://rpc.morph.network",
+      "https://morph.drpc.org"
+    ],
+    "explorer": "https://explorer.morph.network",
+    "geckoterminal": "morph-l2",
+    "aliases": [
+      "morph"
+    ],
+    "swaps_per_hour": 910.8
+  },
+  {
+    "chain_id": 9745,
+    "key": "plasma",
+    "name": "Plasma",
+    "native_symbol": "XPL",
+    "rpc_urls": [
+      "https://rpc.plasma.to",
+      "https://plasma.api.onfinality.io/public",
+      "https://plasma-mainnet.gateway.tatum.io",
+      "https://9745.rpc.thirdweb.com"
+    ],
+    "explorer": "https://plasmascan.to",
+    "geckoterminal": "plasma",
+    "swaps_per_hour": 882.9
+  },
+  {
+    "chain_id": 80094,
+    "key": "berachain",
+    "name": "Berachain",
+    "native_symbol": "BERA",
+    "rpc_urls": [
+      "https://rpc.berachain.com",
+      "https://bera.api.pocket.network",
+      "https://berachain-mainnet.gateway.tatum.io",
+      "https://berachain.drpc.org",
+      "https://berachain.rpc.sentio.xyz"
+    ],
+    "explorer": "https://berascan.com",
+    "geckoterminal": "berachain",
+    "swaps_per_hour": 801.8
+  },
+  {
+    "chain_id": 1329,
+    "key": "sei-evm",
+    "name": "Sei Network",
+    "native_symbol": "SEI",
+    "rpc_urls": [
+      "https://evm-rpc.sei-apis.com",
+      "https://sei-evm-rpc.stakeme.pro",
+      "https://sei.drpc.org"
+    ],
+    "explorer": "https://seiscan.io",
+    "geckoterminal": "sei-evm",
+    "aliases": [
+      "sei"
+    ],
+    "swaps_per_hour": 609.1
+  },
+  {
+    "chain_id": 2020,
+    "key": "ronin",
+    "name": "Ronin",
+    "native_symbol": "RON",
+    "rpc_urls": [
+      "https://api.roninchain.com/rpc",
+      "https://ronin-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://explorer.roninchain.com/",
+    "geckoterminal": "ronin",
+    "swaps_per_hour": 600.0
+  },
+  {
+    "chain_id": 222222,
+    "key": "hdx",
+    "name": "Hydration",
+    "native_symbol": "WETH",
+    "rpc_urls": [
+      "https://hydration-rpc.n.dwellir.com",
+      "https://rpc.hydradx.cloud",
+      "https://rpc.sin.hydration.cloud",
+      "https://rpc.coke.hydration.cloud"
+    ],
+    "explorer": "https://explorer.evm.hydration.cloud",
+    "aliases": [
+      "hydradx"
+    ],
+    "swaps_per_hour": 520.9
+  },
+  {
+    "chain_id": 8217,
+    "key": "kaia",
+    "name": "Kaia",
+    "native_symbol": "KAIA",
+    "rpc_urls": [
+      "https://public-en.node.kaia.io",
+      "https://kaia.api.pocket.network",
+      "https://kaia-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://kaiascan.io",
+    "geckoterminal": "kaia",
+    "aliases": [
+      "kaia-mainnet",
+      "klaytn"
+    ],
+    "swaps_per_hour": 446.8
+  },
+  {
+    "chain_id": 173,
+    "key": "eni",
+    "name": "ENI",
+    "native_symbol": "EGAS",
+    "rpc_urls": [
+      "https://jp.enirpc.com",
+      "https://rpc2.eniac.network",
+      "https://enirpc.com",
+      "https://rpc1.eniac.network",
+      "https://jp.eniacrpc.net",
+      "https://rpc.eniac.network"
+    ],
+    "explorer": "https://scan.eniac.network",
+    "geckoterminal": "eni",
+    "swaps_per_hour": 396.1
+  },
+  {
+    "chain_id": 534352,
+    "key": "scroll",
+    "name": "Scroll",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.scroll.io",
+      "https://scroll.api.pocket.network",
+      "https://scroll.api.onfinality.io/public",
+      "https://scroll.drpc.org",
+      "https://scroll.rpc.sentio.xyz"
+    ],
+    "explorer": "https://scrollscan.com",
+    "geckoterminal": "scroll",
+    "aliases": [
+      "scr"
+    ],
+    "swaps_per_hour": 327.3
+  },
+  {
+    "chain_id": 43111,
+    "key": "hemi",
+    "name": "Hemi",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.hemi.network/rpc",
+      "https://hemi.drpc.org"
+    ],
+    "explorer": "https://explorer.hemi.xyz",
+    "geckoterminal": "hemi",
+    "swaps_per_hour": 323.1
+  },
+  {
+    "chain_id": 96,
+    "key": "bitkub_chain",
+    "name": "KUB",
+    "native_symbol": "KUB",
+    "rpc_urls": [
+      "https://rpc.bitkubchain.io"
+    ],
+    "explorer": "https://kubscan.com",
+    "geckoterminal": "bitkub_chain",
+    "aliases": [
+      "kub",
+      "bitkub"
+    ],
+    "swaps_per_hour": 242.6
+  },
+  {
+    "chain_id": 2222,
+    "key": "kava",
+    "name": "Kava",
+    "native_symbol": "KAVA",
+    "rpc_urls": [
+      "https://rpc.ankr.com/kava_evm",
+      "https://evm.kava-rpc.com",
+      "https://evm.kava.io",
+      "https://kava.api.pocket.network",
+      "https://kava.drpc.org"
+    ],
+    "explorer": "https://kavascan.com",
+    "geckoterminal": "kava",
+    "swaps_per_hour": 198.6
+  },
+  {
+    "chain_id": 42793,
+    "key": "etherlink",
+    "name": "Etherlink",
+    "native_symbol": "XTZ",
+    "rpc_urls": [
+      "https://rpc.ankr.com/etherlink_mainnet",
+      "https://node.mainnet.etherlink.com",
+      "https://42793.rpc.thirdweb.com"
+    ],
+    "explorer": "https://explorer.etherlink.com",
+    "geckoterminal": "etherlink",
+    "aliases": [
+      "etlk"
+    ],
+    "swaps_per_hour": 177.8
+  },
+  {
+    "chain_id": 295,
+    "key": "hedera-hashgraph",
+    "name": "Hedera",
+    "native_symbol": "HBAR",
+    "rpc_urls": [
+      "https://mainnet.hashio.io/api",
+      "https://hedera.linkpool.pro"
+    ],
+    "explorer": "https://explorer.arkhia.io",
+    "geckoterminal": "hedera-hashgraph",
+    "aliases": [
+      "hedera-mainnet",
+      "hedera"
+    ],
+    "swaps_per_hour": 171.5
+  },
+  {
+    "chain_id": 1983,
+    "key": "krown-network",
+    "name": "Krown",
+    "native_symbol": "KROWN",
+    "rpc_urls": [
+      "https://mainnet.krown.network",
+      "https://mainnet1.krown.network"
+    ],
+    "explorer": "https://explorer.krown.network",
+    "geckoterminal": "krown-network",
+    "aliases": [
+      "krown"
+    ],
+    "swaps_per_hour": 161.5
+  },
+  {
+    "chain_id": 314,
+    "key": "filecoin",
+    "name": "Filecoin -",
+    "native_symbol": "FIL",
+    "rpc_urls": [
+      "https://filfox.info/rpc/v1",
+      "https://api.node.glif.io",
+      "https://api.chain.love/rpc/v1",
+      "https://rpc.ankr.com/filecoin"
+    ],
+    "explorer": "https://filfox.info/en",
+    "geckoterminal": "filecoin",
+    "swaps_per_hour": 159.4
+  },
+  {
+    "chain_id": 1116,
+    "key": "core",
+    "name": "Core Blockchain",
+    "native_symbol": "CORE",
+    "rpc_urls": [
+      "https://rpc.coredao.org",
+      "https://core.drpc.org"
+    ],
+    "explorer": "https://scan.coredao.org",
+    "geckoterminal": "core",
+    "swaps_per_hour": 151.4
+  },
+  {
+    "chain_id": 50,
+    "key": "xdc",
+    "name": "XDC Network",
+    "native_symbol": "XDC",
+    "rpc_urls": [
+      "https://rpc.ankr.com/xdc",
+      "https://earpc.xinfin.network",
+      "https://rpc.xdc.network",
+      "https://rpc1.xinfin.network",
+      "https://erpc.xinfin.network",
+      "https://rpc.xinfin.network",
+      "https://rpc.plugin.global/xdcmainnet",
+      "https://xdc-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://xdcscan.com",
+    "geckoterminal": "xdc",
+    "swaps_per_hour": 145.5
+  },
+  {
+    "chain_id": 888,
+    "key": "wan",
+    "name": "Wanchain",
+    "native_symbol": "WAN",
+    "rpc_urls": [
+      "https://gwan2-ssl.wandevs.org"
+    ],
+    "explorer": "https://wanscan.org",
+    "geckoterminal": "wan",
+    "aliases": [
+      "wanchain"
+    ],
+    "swaps_per_hour": 139.9
+  },
+  {
+    "chain_id": 324,
+    "key": "zksync",
+    "name": "zkSync",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.era.zksync.io",
+      "https://zksync-era.api.pocket.network",
+      "https://zksync-mainnet.gateway.tatum.io",
+      "https://zksync-era.rpc.sentio.xyz",
+      "https://zksync.drpc.org"
+    ],
+    "explorer": "https://explorer.zksync.io",
+    "geckoterminal": "zksync",
+    "aliases": [
+      "zksync-era"
+    ],
+    "swaps_per_hour": 133.0
+  },
+  {
+    "chain_id": 5000,
+    "key": "mantle",
+    "name": "Mantle",
+    "native_symbol": "MNT",
+    "rpc_urls": [
+      "https://mantle.api.onfinality.io/public",
+      "https://rpc.mantle.xyz",
+      "https://rpc-mantle.blockmachine.io",
+      "https://mantle.api.pocket.network",
+      "https://mantle.drpc.org"
+    ],
+    "explorer": "https://mantlescan.xyz",
+    "geckoterminal": "mantle",
+    "swaps_per_hour": 127.9
+  },
+  {
+    "chain_id": 13371,
+    "key": "immutable-zkevm",
+    "name": "Immutable zkEVM",
+    "native_symbol": "IMX",
+    "rpc_urls": [
+      "https://rpc.immutable.com",
+      "https://immutable-zkevm.drpc.org"
+    ],
+    "explorer": "https://explorer.immutable.com",
+    "geckoterminal": "immutable-zkevm",
+    "aliases": [
+      "imx"
+    ],
+    "swaps_per_hour": 120.7
+  },
+  {
+    "chain_id": 59144,
+    "key": "linea",
+    "name": "Linea",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.linea.build",
+      "https://linea.api.pocket.network",
+      "https://linea.drpc.org",
+      "https://linea.rpc.sentio.xyz"
+    ],
+    "explorer": "https://lineascan.build",
+    "geckoterminal": "linea",
+    "swaps_per_hour": 102.0
+  },
+  {
+    "chain_id": 1868,
+    "key": "soneium",
+    "name": "Soneium",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.soneium.org",
+      "https://soneium-mainnet.rpc.sentio.xyz",
+      "https://soneium.drpc.org"
+    ],
+    "explorer": "https://soneium.blockscout.com",
+    "geckoterminal": "soneium",
+    "swaps_per_hour": 97.3
+  },
+  {
+    "chain_id": 321,
+    "key": "kcc",
+    "name": "KCC",
+    "native_symbol": "KCS",
+    "rpc_urls": [
+      "https://rpc-mainnet.kcc.network",
+      "https://kcc-rpc.com",
+      "https://kcs-mainnet.gateway.tatum.io",
+      "https://lb.routeme.sh/rpc/evm/321"
+    ],
+    "explorer": "https://scan.codex.io/kcs",
+    "geckoterminal": "kcc",
+    "aliases": [
+      "kcs",
+      "kucoin"
+    ],
+    "swaps_per_hour": 94.9
+  },
+  {
+    "chain_id": 1088,
+    "key": "metis",
+    "name": "Metis Andromeda",
+    "native_symbol": "METIS",
+    "rpc_urls": [
+      "https://andromeda.metis.io/?owner=1088"
+    ],
+    "explorer": "https://andromeda-explorer.metis.io",
+    "geckoterminal": "metis",
+    "aliases": [
+      "metis-andromeda"
+    ],
+    "swaps_per_hour": 93.2
+  },
+  {
+    "chain_id": 383414847825,
+    "key": "zeniq",
+    "name": "Zeniq",
+    "native_symbol": "ZENIQ",
+    "rpc_urls": [
+      "https://api.zeniq.network"
+    ],
+    "explorer": "https://zeniqscan.com",
+    "swaps_per_hour": 91.5
+  },
+  {
+    "chain_id": 4689,
+    "key": "iotx",
+    "name": "IoTeX Network",
+    "native_symbol": "IOTX",
+    "rpc_urls": [
+      "https://babel-api.mainnet.iotex.io",
+      "https://babel-api.fastblocks.io",
+      "https://babel-api.mainnet.iotex.one"
+    ],
+    "explorer": "https://iotexscan.io",
+    "geckoterminal": "iotx",
+    "aliases": [
+      "iotex-mainnet",
+      "iotex"
+    ],
+    "swaps_per_hour": 84.3
+  },
+  {
+    "chain_id": 747474,
+    "key": "katana",
+    "name": "katana",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.katana.network",
+      "https://rpc.katanarpc.com",
+      "https://747474.rpc.thirdweb.com",
+      "https://katana.rpc.sentio.xyz",
+      "https://katana.drpc.org"
+    ],
+    "explorer": "https://katanascan.com",
+    "geckoterminal": "katana",
+    "swaps_per_hour": 72.1
+  },
+  {
+    "chain_id": 122,
+    "key": "fuse",
+    "name": "Fuse",
+    "native_symbol": "FUSE",
+    "rpc_urls": [
+      "https://rpc.fuse.io",
+      "https://fuse.liquify.com",
+      "https://fuse.api.pocket.network",
+      "https://fuse.drpc.org"
+    ],
+    "explorer": "https://explorer.fuse.io",
+    "geckoterminal": "fuse",
+    "swaps_per_hour": 67.7
+  },
+  {
+    "chain_id": 1313161554,
+    "key": "aurora",
+    "name": "Aurora",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.aurora.dev",
+      "https://aurora-mainnet.gateway.tatum.io",
+      "https://aurora.drpc.org"
+    ],
+    "explorer": "https://explorer.aurora.dev",
+    "geckoterminal": "aurora",
+    "swaps_per_hour": 49.7
+  },
+  {
+    "chain_id": 747,
+    "key": "flow-evm",
+    "name": "Flow EVM",
+    "native_symbol": "FLOW",
+    "rpc_urls": [
+      "https://mainnet.evm.nodes.onflow.org"
+    ],
+    "explorer": "https://evm.flowscan.io",
+    "geckoterminal": "flow-evm",
+    "aliases": [
+      "flow-mainnet",
+      "flow"
+    ],
+    "swaps_per_hour": 49.5
+  },
+  {
+    "chain_id": 5031,
+    "key": "somnia",
+    "name": "Somnia",
+    "native_symbol": "SOMI",
+    "rpc_urls": [
+      "https://api.infra.mainnet.somnia.network",
+      "https://rpc.ankr.com/somnia_mainnet"
+    ],
+    "explorer": "https://explorer.somnia.network",
+    "geckoterminal": "somnia",
+    "swaps_per_hour": 36.0
+  },
+  {
+    "chain_id": 88888,
+    "key": "chiliz-chain",
+    "name": "Chiliz Chain",
+    "native_symbol": "CHZ",
+    "rpc_urls": [
+      "https://rpc.chiliz.com",
+      "https://rpc.ankr.com/chiliz",
+      "https://chiliz-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://chiliscan.com/",
+    "geckoterminal": "chiliz-chain",
+    "aliases": [
+      "chiliz"
+    ],
+    "swaps_per_hour": 32.4
+  },
+  {
+    "chain_id": 8,
+    "key": "ctm",
+    "name": "c8ntinuum",
+    "native_symbol": "CTM",
+    "rpc_urls": [
+      "https://rpc.c8ntinuum.com",
+      "https://rpc.c8ntinuum.io",
+      "https://rpc.c8ntinuum.link"
+    ],
+    "explorer": "https://ctmscan.io",
+    "aliases": [
+      "ubiq"
+    ],
+    "swaps_per_hour": 26.6
+  },
+  {
+    "chain_id": 250,
+    "key": "ftm",
+    "name": "Fantom Opera",
+    "native_symbol": "FTM",
+    "rpc_urls": [
+      "https://rpc2.fantom.network",
+      "https://rpc.fantom.network",
+      "https://rpcapi.fantom.network",
+      "https://rpc3.fantom.network",
+      "https://fantom.api.pocket.network",
+      "https://fantom-mainnet.gateway.tatum.io",
+      "https://fantom.drpc.org"
+    ],
+    "explorer": "https://ftmscan.com",
+    "geckoterminal": "ftm",
+    "aliases": [
+      "fantom"
+    ],
+    "swaps_per_hour": 24.5
+  },
+  {
+    "chain_id": 4217,
+    "key": "tempo",
+    "name": "Tempo",
+    "native_symbol": "USD",
+    "rpc_urls": [
+      "https://rpc.mainnet.tempo.xyz",
+      "https://tempo-mainnet.drpc.org"
+    ],
+    "explorer": "https://explore.tempo.xyz",
+    "aliases": [
+      "tempo-presto"
+    ],
+    "swaps_per_hour": 20.2
+  },
+  {
+    "chain_id": 8822,
+    "key": "iota-evm",
+    "name": "IOTA EVM",
+    "native_symbol": "IOTA",
+    "rpc_urls": [
+      "https://json-rpc.evm.iotaledger.net"
+    ],
+    "explorer": "https://explorer.evm.iota.org",
+    "geckoterminal": "iota-evm",
+    "aliases": [
+      "iotaevm"
+    ],
+    "swaps_per_hour": 19.5
+  },
+  {
+    "chain_id": 4337,
+    "key": "beam",
+    "name": "Beam",
+    "native_symbol": "BEAM",
+    "rpc_urls": [
+      "https://subnets.avax.network/beam/mainnet/rpc",
+      "https://build.onbeam.com/rpc"
+    ],
+    "explorer": "https://subnets.avax.network/beam",
+    "geckoterminal": "beam",
+    "swaps_per_hour": 18.2
+  },
+  {
+    "chain_id": 988,
+    "key": "stable",
+    "name": "Stable",
+    "native_symbol": "USDT0",
+    "rpc_urls": [
+      "https://rpc.stable.xyz",
+      "https://988.rpc.thirdweb.com",
+      "https://stable-mainnet.rpc.sentio.xyz",
+      "https://stable.drpc.org"
+    ],
+    "explorer": "https://stablescan.xyz",
+    "geckoterminal": "stable",
+    "swaps_per_hour": 15.5
+  },
+  {
+    "chain_id": 2741,
+    "key": "abstract",
+    "name": "Abstract",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://api.mainnet.abs.xyz",
+      "https://abstract.api.onfinality.io/public",
+      "https://abstract-mainnet.gateway.tatum.io",
+      "https://abstract.drpc.org"
+    ],
+    "explorer": "https://abscan.org",
+    "geckoterminal": "abstract",
+    "swaps_per_hour": 14.0
+  },
+  {
+    "chain_id": 39797,
+    "key": "nrg",
+    "name": "Energi",
+    "native_symbol": "NRG",
+    "rpc_urls": [
+      "https://nodeapi.energi.network",
+      "https://explorer.energi.network/api/eth-rpc"
+    ],
+    "geckoterminal": "nrg",
+    "aliases": [
+      "energi"
+    ],
+    "swaps_per_hour": 13.8
+  },
+  {
+    "chain_id": 685689,
+    "key": "gensyn",
+    "name": "Gensyn",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc-gensyn-mainnet.t.conduit.xyz"
+    ],
+    "explorer": "https://explorer-gensyn-mainnet.t.conduit.xyz",
+    "geckoterminal": "gensyn",
+    "swaps_per_hour": 12.6
+  },
+  {
+    "chain_id": 16661,
+    "key": "0g",
+    "name": "0G",
+    "native_symbol": "0G",
+    "rpc_urls": [
+      "https://evmrpc.0g.ai"
+    ],
+    "explorer": "https://chainscan.0g.ai",
+    "geckoterminal": "0g",
+    "aliases": [
+      "kasplex"
+    ],
+    "swaps_per_hour": 12.0
+  },
+  {
+    "chain_id": 1030,
+    "key": "cfx",
+    "name": "Conflux eSpace",
+    "native_symbol": "CFX",
+    "rpc_urls": [
+      "https://evm.confluxrpc.com",
+      "https://conflux-espace.blockpi.network/v1/rpc/public"
+    ],
+    "explorer": "https://evm.confluxscan.net",
+    "geckoterminal": "cfx",
+    "aliases": [
+      "conflux"
+    ],
+    "swaps_per_hour": 9.7
+  },
+  {
+    "chain_id": 98866,
+    "key": "plume-network",
+    "name": "Plume",
+    "native_symbol": "PLUME",
+    "rpc_urls": [
+      "https://rpc.plume.org",
+      "https://plume-mainnet.gateway.tatum.io",
+      "https://plume.drpc.org"
+    ],
+    "explorer": "https://explorer.plume.org",
+    "geckoterminal": "plume-network",
+    "aliases": [
+      "plume-mainnet"
+    ],
+    "swaps_per_hour": 9.3
+  },
+  {
+    "chain_id": 592,
+    "key": "astr",
+    "name": "Astar",
+    "native_symbol": "ASTR",
+    "rpc_urls": [
+      "https://evm.astar.network",
+      "https://astar.api.onfinality.io/public"
+    ],
+    "explorer": "https://astar.subscan.io",
+    "geckoterminal": "astr",
+    "aliases": [
+      "astar"
+    ],
+    "swaps_per_hour": 7.8
+  },
+  {
+    "chain_id": 20250217,
+    "key": "xphere",
+    "name": "Xphere",
+    "native_symbol": "XP",
+    "rpc_urls": [
+      "https://rpc.ankr.com/xphere_mainnet",
+      "https://en-bkk.x-phere.com"
+    ],
+    "explorer": "https://xp.tamsa.io",
+    "aliases": [
+      "xp"
+    ],
+    "swaps_per_hour": 7.2
+  },
+  {
+    "chain_id": 179,
+    "key": "abey",
+    "name": "Abey",
+    "native_symbol": "ABEY",
+    "rpc_urls": [
+      "https://rpc.abeychain.com"
+    ],
+    "explorer": "https://abeyscan.com",
+    "swaps_per_hour": 7.2
+  },
+  {
+    "chain_id": 10088,
+    "key": "gatelayer",
+    "name": "Gate Layer",
+    "native_symbol": "GT",
+    "rpc_urls": [
+      "https://gatelayer-mainnet.gatenode.cc"
+    ],
+    "explorer": "https://www.gatescan.org/gatelayer",
+    "swaps_per_hour": 7.2
+  },
+  {
+    "chain_id": 34443,
+    "key": "mode",
+    "name": "Mode",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.mode.network",
+      "https://mode-mainnet.rpc.sentio.xyz",
+      "https://mode.drpc.org"
+    ],
+    "explorer": "https://explorer.mode.network",
+    "geckoterminal": "mode",
+    "swaps_per_hour": 7.2
+  },
+  {
+    "chain_id": 4326,
+    "key": "megaeth",
+    "name": "MegaETH",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.megaeth.com/rpc",
+      "https://rpc-megaeth-mainnet.globalstake.io",
+      "https://megaeth.rpc.sentio.xyz",
+      "https://megaeth.drpc.org"
+    ],
+    "explorer": "https://mega.etherscan.io",
+    "geckoterminal": "megaeth",
+    "swaps_per_hour": 7.2
+  },
+  {
+    "chain_id": 9,
+    "key": "quai-network",
+    "name": "Quai",
+    "native_symbol": "QUAI",
+    "rpc_urls": [
+      "https://rpc.quai.network/cyprus1"
+    ],
+    "explorer": "https://quaiscan.io",
+    "geckoterminal": "quai-network",
+    "aliases": [
+      "quai"
+    ],
+    "swaps_per_hour": 6.2
+  },
+  {
+    "chain_id": 33139,
+    "key": "apechain",
+    "name": "ApeChain",
+    "native_symbol": "APE",
+    "rpc_urls": [
+      "https://rpc.apechain.com",
+      "https://apechain.drpc.org"
+    ],
+    "explorer": "https://apescan.io",
+    "geckoterminal": "apechain",
+    "swaps_per_hour": 4.0
+  },
+  {
+    "chain_id": 39,
+    "key": "u2u",
+    "name": "U2U Solaris",
+    "native_symbol": "U2U",
+    "rpc_urls": [
+      "https://rpc-mainnet.u2u.xyz"
+    ],
+    "explorer": "https://u2uscan.xyz",
+    "swaps_per_hour": 3.8
+  },
+  {
+    "chain_id": 167000,
+    "key": "taiko",
+    "name": "Taiko",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.mainnet.taiko.xyz",
+      "https://rpc.taiko.xyz",
+      "https://rpc.ankr.com/taiko",
+      "https://taiko-mainnet.gateway.tenderly.co",
+      "https://taiko.api.pocket.network",
+      "https://taiko.rpc.sentio.xyz",
+      "https://taiko.drpc.org"
+    ],
+    "explorer": "https://taikoscan.io",
+    "geckoterminal": "taiko",
+    "aliases": [
+      "tko-mainnet"
+    ],
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 1111,
+    "key": "wemix",
+    "name": "WEMIX3.0",
+    "native_symbol": "WEMIX",
+    "rpc_urls": [
+      "https://api.wemix.com"
+    ],
+    "explorer": "https://explorer.wemix.com",
+    "geckoterminal": "wemix",
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 2372,
+    "key": "besc-hyperchain",
+    "name": "BESC HYPERCHAIN",
+    "native_symbol": "BESC",
+    "rpc_urls": [
+      "https://rpc.beschyperchain.com"
+    ],
+    "explorer": "https://explorer.beschyperchain.com",
+    "geckoterminal": "besc-hyperchain",
+    "aliases": [
+      "besc"
+    ],
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 4114,
+    "key": "citrea",
+    "name": "Citrea",
+    "native_symbol": "cBTC",
+    "rpc_urls": [
+      "https://rpc.mainnet.citrea.xyz"
+    ],
+    "explorer": "https://explorer.mainnet.citrea.xyz",
+    "geckoterminal": "citrea",
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 25363,
+    "key": "fluent",
+    "name": "Fluent",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.fluent.xyz"
+    ],
+    "explorer": "https://fluentscan.xyz",
+    "geckoterminal": "fluent",
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 288,
+    "key": "boba",
+    "name": "Boba Network",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.boba.network"
+    ],
+    "explorer": "https://bobascan.com",
+    "geckoterminal": "boba",
+    "swaps_per_hour": 3.6
+  },
+  {
+    "chain_id": 19,
+    "key": "songbird",
+    "name": "Songbird Canary-Network",
+    "native_symbol": "SGB",
+    "rpc_urls": [
+      "https://flare-songbird.gateway.tatum.io",
+      "https://rpc.au.cc/songbird"
+    ],
+    "explorer": "https://songbird-explorer.flare.network",
+    "swaps_per_hour": 3.5
+  },
+  {
+    "chain_id": 42,
+    "key": "lukso",
+    "name": "LUKSO",
+    "native_symbol": "LYX",
+    "rpc_urls": [
+      "https://public-lukso.nownodes.io",
+      "https://rpc.mainnet.lukso.network"
+    ],
+    "explorer": "https://explorer.lukso.network",
+    "geckoterminal": "lukso",
+    "swaps_per_hour": 3.2
+  },
+  {
+    "chain_id": 66,
+    "key": "oktchain",
+    "name": "OKXChain",
+    "native_symbol": "OKT",
+    "rpc_urls": [
+      "https://exchainrpc.okex.org",
+      "https://oktc.drpc.org"
+    ],
+    "explorer": "https://www.oklink.com/en/okc",
+    "aliases": [
+      "okt",
+      "okexchain"
+    ],
+    "swaps_per_hour": 2.8
+  },
+  {
+    "chain_id": 361,
+    "key": "theta",
+    "name": "Theta",
+    "native_symbol": "TFUEL",
+    "rpc_urls": [
+      "https://eth-rpc-api.thetatoken.org/rpc",
+      "https://lb.routeme.sh/rpc/evm/361"
+    ],
+    "explorer": "https://explorer.thetatoken.org",
+    "geckoterminal": "theta",
+    "aliases": [
+      "theta-mainnet"
+    ],
+    "swaps_per_hour": 2.6
+  },
+  {
+    "chain_id": 97741,
+    "key": "pepu",
+    "name": "PEPE Unchained",
+    "native_symbol": "PEPU",
+    "rpc_urls": [
+      "https://rpc-pepu-v2-mainnet-0.t.conduit.xyz"
+    ],
+    "explorer": "https://pepuscan.com/",
+    "swaps_per_hour": 2.6
+  },
+  {
+    "chain_id": 42170,
+    "key": "arbitrum_nova",
+    "name": "Arbitrum Nova",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://docs-demo.nova-mainnet.quiknode.pro",
+      "https://nova.arbitrum.io/rpc"
+    ],
+    "explorer": "https://nova-explorer.arbitrum.io",
+    "geckoterminal": "arbitrum_nova",
+    "swaps_per_hour": 2.1
+  },
+  {
+    "chain_id": 31612,
+    "key": "mezo",
+    "name": "Mezo",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://rpc-internal.mezo.org",
+      "https://mainnet.mezo.public.validationcloud.io",
+      "https://mezo-mainnet.boar.network",
+      "https://mezo.drpc.org"
+    ],
+    "explorer": "https://explorer.mezo.org",
+    "geckoterminal": "mezo",
+    "swaps_per_hour": 1.9
+  },
+  {
+    "chain_id": 177,
+    "key": "hashkey",
+    "name": "HSKChain",
+    "native_symbol": "HSK",
+    "rpc_urls": [
+      "https://mainnet.hsk.xyz",
+      "https://hashkey.drpc.org"
+    ],
+    "explorer": "https://hsk.blockscout.com",
+    "geckoterminal": "hashkey",
+    "aliases": [
+      "hsk",
+      "hsk-chain",
+      "hashkey-chain"
+    ],
+    "swaps_per_hour": 1.8
+  },
+  {
+    "chain_id": 7777777,
+    "key": "zora-network",
+    "name": "Zora",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.zora.energy",
+      "https://zora.drpc.org",
+      "https://lb.routeme.sh/rpc/evm/7777777"
+    ],
+    "explorer": "https://explorer.zora.energy",
+    "geckoterminal": "zora-network",
+    "aliases": [
+      "zora"
+    ],
+    "swaps_per_hour": 1.8
+  },
+  {
+    "chain_id": 215,
+    "key": "idn",
+    "name": "IDN",
+    "native_symbol": "IDN",
+    "rpc_urls": [
+      "https://dataseed1.idn-rpc.com",
+      "https://dataseed3.idn-rpc.com",
+      "https://dataseed2.idn-rpc.com"
+    ],
+    "explorer": "https://scan.idn-network.com",
+    "swaps_per_hour": 1.8
+  },
+  {
+    "chain_id": 388,
+    "key": "cronos-zkevm",
+    "name": "Cronos zkEVM",
+    "native_symbol": "zkCRO",
+    "rpc_urls": [
+      "https://mainnet.zkevm.cronos.org",
+      "https://cronos-zkevm.drpc.org"
+    ],
+    "explorer": "https://explorer.zkevm.cronos.org",
+    "geckoterminal": "cronos-zkevm",
+    "aliases": [
+      "zkcro"
+    ],
+    "swaps_per_hour": 1.7
+  },
+  {
+    "chain_id": 3338,
+    "key": "peaq",
+    "name": "peaq",
+    "native_symbol": "PEAQ",
+    "rpc_urls": [
+      "https://quicknode1.peaq.xyz",
+      "https://quicknode2.peaq.xyz",
+      "https://quicknode3.peaq.xyz"
+    ],
+    "explorer": "https://peaq.subscan.io",
+    "geckoterminal": "peaq",
+    "swaps_per_hour": 1.6
+  },
+  {
+    "chain_id": 810180,
+    "key": "zklink-nova",
+    "name": "zkLink Nova",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.zklink.io"
+    ],
+    "explorer": "https://explorer.zklink.io",
+    "geckoterminal": "zklink-nova",
+    "swaps_per_hour": 1.4
+  },
+  {
+    "chain_id": 2,
+    "key": "exp",
+    "name": "Expanse Network",
+    "native_symbol": "EXP",
+    "rpc_urls": [
+      "https://node.eggs.cool",
+      "https://node.expanse.tech"
+    ],
+    "swaps_per_hour": 0.9
+  },
+  {
+    "chain_id": 33303,
+    "key": "qom",
+    "name": "QOM",
+    "native_symbol": "QOMX",
+    "rpc_urls": [
+      "https://rpc.qomx.io"
+    ],
+    "explorer": "https://scan.qomx.io",
+    "swaps_per_hour": 0.7
+  },
+  {
+    "chain_id": 800001,
+    "key": "octaspace",
+    "name": "OctaSpace",
+    "native_symbol": "OCTA",
+    "rpc_urls": [
+      "https://rpc.octa.space"
+    ],
+    "explorer": "https://explorer.octa.space",
+    "geckoterminal": "octaspace",
+    "aliases": [
+      "octa"
+    ],
+    "swaps_per_hour": 0.6
+  },
+  {
+    "chain_id": 105105,
+    "key": "stratis",
+    "name": "Xertra",
+    "native_symbol": "STRAX",
+    "rpc_urls": [
+      "https://rpc.xertra.com"
+    ],
+    "explorer": "https://explorer.xertra.com",
+    "aliases": [
+      "xertra"
+    ],
+    "swaps_per_hour": 0.2
+  },
+  {
+    "chain_id": 151,
+    "key": "redbelly-network",
+    "name": "Redbelly Network",
+    "native_symbol": "RBNT",
+    "rpc_urls": [
+      "https://rpc.ankr.com/redbelly_mainnet",
+      "https://governors.mainnet.redbelly.network",
+      "https://api.uniblock.dev/uni/v1/json-rpc?chainId=151"
+    ],
+    "explorer": "https://redbelly.routescan.io",
+    "geckoterminal": "redbelly-network",
+    "aliases": [
+      "rbn",
+      "redbelly"
+    ],
+    "swaps_per_hour": 0.2
+  },
+  {
+    "chain_id": 61803,
+    "key": "etica",
+    "name": "Etica",
+    "native_symbol": "EGAZ",
+    "rpc_urls": [
+      "https://eticamainnet.eticascan.org"
+    ],
+    "explorer": "https://eticascan.org",
+    "swaps_per_hour": 0.2
+  },
+  {
+    "chain_id": 11,
+    "key": "meta",
+    "name": "Metadium",
+    "native_symbol": "META",
+    "rpc_urls": [
+      "https://api.metadium.com/prod"
+    ],
+    "explorer": "https://explorer.metadium.com"
+  },
+  {
+    "chain_id": 17,
+    "key": "tfi",
+    "name": "ThaiChain 2.0 ThaiFi",
+    "native_symbol": "TFI",
+    "rpc_urls": [
+      "https://rpc.thaifi.com"
+    ]
+  },
+  {
+    "chain_id": 20,
+    "key": "ela",
+    "name": "Elastos Smart Chain",
+    "native_symbol": "ELA",
+    "rpc_urls": [
+      "https://api2.elastos.io/esc",
+      "https://api.elastos.io/esc"
+    ],
+    "explorer": "https://esc.elastos.io",
+    "geckoterminal": "ela",
+    "aliases": [
+      "esc",
+      "elastos"
+    ]
+  },
+  {
+    "chain_id": 22,
+    "key": "eladid",
+    "name": "ELA-DID-Sidechain",
+    "native_symbol": "ELA",
+    "rpc_urls": [
+      "https://api.elastos.io/eid"
+    ]
+  },
+  {
+    "chain_id": 29,
+    "key": "l1",
+    "name": "Genesis L1",
+    "native_symbol": "L1",
+    "rpc_urls": [
+      "https://evm.gl1infra.online",
+      "https://evm.vicky.gl1infra.online",
+      "https://evm.genesisl1.firsttensor.com",
+      "https://api.lcserve.net",
+      "https://api.lcserve.org",
+      "https://rpc.genesisl1.org",
+      "https://genesisl1.evm.utsa.tech"
+    ],
+    "explorer": "https://explorer.genesisl1.org"
+  },
+  {
+    "chain_id": 34,
+    "key": "scai",
+    "name": "SecureChain",
+    "native_symbol": "SCAI",
+    "rpc_urls": [
+      "https://mainnet-rpc.scai.network"
+    ],
+    "explorer": "https://explorer.securechain.ai"
+  },
+  {
+    "chain_id": 37,
+    "key": "conx",
+    "name": "CONX Chain",
+    "native_symbol": "XPLA",
+    "rpc_urls": [
+      "https://dimension-evm-rpc.xpla.dev"
+    ],
+    "explorer": "https://explorer.conx.xyz/mainnet"
+  },
+  {
+    "chain_id": 40,
+    "key": "tlos",
+    "name": "Telos EVM",
+    "native_symbol": "TLOS",
+    "rpc_urls": [
+      "https://rpc.telos.net",
+      "https://telos.drpc.org"
+    ],
+    "explorer": "https://teloscan.io",
+    "geckoterminal": "tlos",
+    "aliases": [
+      "telosevm",
+      "telos"
+    ]
+  },
+  {
+    "chain_id": 51,
+    "key": "txdc",
+    "name": "XDC Apothem Network",
+    "native_symbol": "TXDC",
+    "rpc_urls": [
+      "https://earpc.apothem.network",
+      "https://rpc.ankr.com/xdc_testnet",
+      "https://rpc.apothem.network",
+      "https://erpc.apothem.network",
+      "https://rpc.plugin.global/xdcapothem",
+      "https://apothem.xdcrpc.com",
+      "https://xdc-testnet.drpc.org"
+    ],
+    "explorer": "https://testnet.xdcscan.com"
+  },
+  {
+    "chain_id": 57,
+    "key": "syscoin",
+    "name": "Syscoin",
+    "native_symbol": "SYS",
+    "rpc_urls": [
+      "https://rpc.syscoin.org"
+    ],
+    "explorer": "https://explorer.syscoin.org",
+    "aliases": [
+      "sys"
+    ]
+  },
+  {
+    "chain_id": 60,
+    "key": "gochain",
+    "name": "GoChain",
+    "native_symbol": "GO",
+    "rpc_urls": [
+      "https://rpc.gochain.io"
+    ],
+    "explorer": "https://explorer.gochain.io",
+    "aliases": [
+      "go"
+    ]
+  },
+  {
+    "chain_id": 61,
+    "key": "ethereum_classic",
+    "name": "Ethereum Classic",
+    "native_symbol": "ETC",
+    "rpc_urls": [
+      "https://rpc.classix.dev",
+      "https://geth-at.etc-network.info",
+      "https://rpc.etcmc.xyz",
+      "https://etc.etcdesktop.com",
+      "https://ethereum-classic-mainnet.gateway.tatum.io"
+    ],
+    "explorer": "https://etc.blockscout.com",
+    "geckoterminal": "ethereum_classic",
+    "aliases": [
+      "etc",
+      "ethereumclassic"
+    ]
+  },
+  {
+    "chain_id": 74,
+    "key": "idchain",
+    "name": "IDChain",
+    "native_symbol": "EIDI",
+    "rpc_urls": [
+      "https://idchain.one/rpc"
+    ],
+    "explorer": "https://explorer.idchain.one"
+  },
+  {
+    "chain_id": 78,
+    "key": "primuschain",
+    "name": "PrimusChain mainnet",
+    "native_symbol": "PETH",
+    "rpc_urls": [
+      "https://ethnode.primusmoney.com/mainnet"
+    ]
+  },
+  {
+    "chain_id": 81,
+    "key": "joc",
+    "name": "Japan Open Chain",
+    "native_symbol": "JOC",
+    "rpc_urls": [
+      "https://rpc-3.japanopenchain.org"
+    ],
+    "explorer": "https://explorer.japanopenchain.org"
+  },
+  {
+    "chain_id": 86,
+    "key": "gt",
+    "name": "GateChain",
+    "native_symbol": "GT",
+    "rpc_urls": [
+      "https://evm.gatenode.cc",
+      "https://lb.routeme.sh/rpc/evm/86"
+    ],
+    "explorer": "https://www.gatescan.org"
+  },
+  {
+    "chain_id": 88,
+    "key": "tomochain",
+    "name": "Viction",
+    "native_symbol": "VIC",
+    "rpc_urls": [
+      "https://rpc.viction.xyz",
+      "https://viction.drpc.org"
+    ],
+    "geckoterminal": "tomochain",
+    "aliases": [
+      "vic",
+      "viction"
+    ]
+  },
+  {
+    "chain_id": 94,
+    "key": "sdlt",
+    "name": "SwissDLT",
+    "native_symbol": "BCTS",
+    "rpc_urls": [
+      "https://rpc-light.swissdlt.tech"
+    ],
+    "explorer": "https://explorer.swissdlt.ch"
+  },
+  {
+    "chain_id": 95,
+    "key": "camdl",
+    "name": "CamDL",
+    "native_symbol": "CADL",
+    "rpc_urls": [
+      "https://rpc1.camdl.gov.kh"
+    ],
+    "explorer": "https://explorer.camdl.gov.kh"
+  },
+  {
+    "chain_id": 103,
+    "key": "wlc",
+    "name": "WorldLand",
+    "native_symbol": "WLC",
+    "rpc_urls": [
+      "https://seoul.worldland.foundation"
+    ],
+    "explorer": "https://scan.worldland.foundation"
+  },
+  {
+    "chain_id": 110,
+    "key": "swissledger",
+    "name": "SwissLedger",
+    "native_symbol": "SWISS",
+    "rpc_urls": [
+      "https://swiss-ledger-rpc.noku.io"
+    ],
+    "explorer": "https://explorer.ledger.swiss"
+  },
+  {
+    "chain_id": 112,
+    "key": "coinbit",
+    "name": "Coinbit",
+    "native_symbol": "GIDR",
+    "rpc_urls": [
+      "https://coinbit-rpc-mainnet.chain.sbcrypto.app"
+    ],
+    "explorer": "https://coinbit-explorer.chain.sbcrypto.app"
+  },
+  {
+    "chain_id": 117,
+    "key": "auptick",
+    "name": "Uptick",
+    "native_symbol": "UPTICK",
+    "rpc_urls": [
+      "https://json-rpc.uptick.network"
+    ],
+    "explorer": "https://evm-explorer.uptick.network"
+  },
+  {
+    "chain_id": 123,
+    "key": "spark",
+    "name": "Fuse Sparknet",
+    "native_symbol": "SPARK",
+    "rpc_urls": [
+      "https://rpc.fusespark.io"
+    ]
+  },
+  {
+    "chain_id": 138,
+    "key": "dfio-meta-main",
+    "name": "Defi Oracle Meta",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.d-bis.org",
+      "https://rpc-http-pub.d-bis.org",
+      "https://rpc2.d-bis.org",
+      "https://rpc.public-0138.defi-oracle.io",
+      "https://rpc.defi-oracle.io"
+    ],
+    "explorer": "https://explorer.d-bis.org",
+    "aliases": [
+      "defi-oracle-meta"
+    ]
+  },
+  {
+    "chain_id": 168,
+    "key": "aioz",
+    "name": "AIOZ Network",
+    "native_symbol": "AIOZ",
+    "rpc_urls": [
+      "https://eth-dataseed.aioz.network"
+    ],
+    "explorer": "https://explorer.aioz.network"
+  },
+  {
+    "chain_id": 180,
+    "key": "ame",
+    "name": "AME Chain",
+    "native_symbol": "AME",
+    "rpc_urls": [
+      "https://node1.amechain.io"
+    ],
+    "explorer": "https://amescan.io"
+  },
+  {
+    "chain_id": 181,
+    "key": "waterfall",
+    "name": "Waterfall Network",
+    "native_symbol": "WATER",
+    "rpc_urls": [
+      "https://rpc.waterfall.network"
+    ],
+    "aliases": [
+      "water"
+    ]
+  },
+  {
+    "chain_id": 182,
+    "key": "iost",
+    "name": "IOST",
+    "native_symbol": "BNB",
+    "rpc_urls": [
+      "https://l2-mainnet.iost.io"
+    ],
+    "explorer": "https://l2-scan.iost.io"
+  },
+  {
+    "chain_id": 199,
+    "key": "bttc",
+    "name": "BitTorrent Chain",
+    "native_symbol": "BTT",
+    "rpc_urls": [
+      "https://rpc.bt.io",
+      "https://rpc.bittorrentchain.io",
+      "https://bittorrent.drpc.org"
+    ],
+    "explorer": "https://bttcscan.com",
+    "geckoterminal": "bttc",
+    "aliases": [
+      "btt",
+      "bittorrent"
+    ]
+  },
+  {
+    "chain_id": 207,
+    "key": "vinuchain",
+    "name": "VinuChain",
+    "native_symbol": "VC",
+    "rpc_urls": [
+      "https://rpc.vinuchain.org"
+    ],
+    "explorer": "https://vinuexplorer.org",
+    "aliases": [
+      "vc"
+    ]
+  },
+  {
+    "chain_id": 209,
+    "key": "ri-nn",
+    "name": "Ri-Nn Chain",
+    "native_symbol": "RIN",
+    "rpc_urls": [
+      "https://rpc.ri-nn.io"
+    ],
+    "explorer": "https://scan.ri-nn.io"
+  },
+  {
+    "chain_id": 210,
+    "key": "btn",
+    "name": "Bitnet",
+    "native_symbol": "BTN",
+    "rpc_urls": [
+      "https://rpc.bitnetmoney.org",
+      "https://rpc.bitnetmoney.com",
+      "https://rpc.bitnet-community.org"
+    ],
+    "explorer": "https://explorer.bitnetmoney.com",
+    "aliases": [
+      "bitnet"
+    ]
+  },
+  {
+    "chain_id": 213,
+    "key": "b2hub-mainnet",
+    "name": "B2 Hub",
+    "native_symbol": "B2",
+    "rpc_urls": [
+      "https://hub-rpc.bsquared.network"
+    ],
+    "explorer": "https://hub-explorer.bsquared.network"
+  },
+  {
+    "chain_id": 223,
+    "key": "b2-mainnet",
+    "name": "B2",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://b2-mainnet.alt.technology",
+      "https://rpc.bsquared.network",
+      "https://b2-mainnet.rpc.sentio.xyz"
+    ],
+    "explorer": "https://explorer.bsquared.network"
+  },
+  {
+    "chain_id": 232,
+    "key": "lens",
+    "name": "Lens",
+    "native_symbol": "GHO",
+    "rpc_urls": [
+      "https://rpc.lens.xyz"
+    ],
+    "explorer": "https://explorer.lens.xyz"
+  },
+  {
+    "chain_id": 246,
+    "key": "energyweb",
+    "name": "Energy Web Chain",
+    "native_symbol": "EWT",
+    "rpc_urls": [
+      "https://rpc.energyweb.org"
+    ],
+    "explorer": "https://explorer.energyweb.org",
+    "aliases": [
+      "ewt"
+    ]
+  },
+  {
+    "chain_id": 247,
+    "key": "choo",
+    "name": "ChooChain",
+    "native_symbol": "CHOO",
+    "rpc_urls": [
+      "https://rpc.choochain.io"
+    ],
+    "explorer": "https://blocks.choochain.io"
+  },
+  {
+    "chain_id": 248,
+    "key": "oasys",
+    "name": "Oasys",
+    "native_symbol": "OAS",
+    "rpc_urls": [
+      "https://rpc.mainnet.oasys.games",
+      "https://oasys.api.pocket.network"
+    ],
+    "explorer": "https://explorer.oasys.games",
+    "geckoterminal": "oasys",
+    "aliases": [
+      "oas"
+    ]
+  },
+  {
+    "chain_id": 254,
+    "key": "swan",
+    "name": "Swan Chain",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet-rpc-04.swanchain.org",
+      "https://mainnet-rpc-02.swanchain.org",
+      "https://mainnet-rpc.swanchain.org",
+      "https://mainnet-rpc-01.swanchain.org",
+      "https://mainnet-rpc-03.swanchain.org"
+    ],
+    "explorer": "https://swanscan.io"
+  },
+  {
+    "chain_id": 329,
+    "key": "virbicoin",
+    "name": "VirBiCoin",
+    "native_symbol": "VBC",
+    "rpc_urls": [
+      "https://rpc.virbicoin.com"
+    ],
+    "explorer": "https://explorer.virbicoin.com"
+  },
+  {
+    "chain_id": 360,
+    "key": "shape",
+    "name": "Shape",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.shape.network",
+      "https://shape-mainnet.g.alchemy.com/public"
+    ],
+    "explorer": "https://shapescan.xyz",
+    "geckoterminal": "shape"
+  },
+  {
+    "chain_id": 463,
+    "key": "areon-network",
+    "name": "Areum",
+    "native_symbol": "AREA",
+    "rpc_urls": [
+      "https://mainnet-rpc4.areum.network",
+      "https://mainnet-rpc2.areum.network",
+      "https://mainnet-rpc5.areum.network",
+      "https://mainnet-rpc3.areum.network",
+      "https://mainnet-rpc.areum.network"
+    ],
+    "explorer": "https://explorer.areum.network",
+    "geckoterminal": "areon-network"
+  },
+  {
+    "chain_id": 484,
+    "key": "camp-network",
+    "name": "Camp Network",
+    "native_symbol": "CAMP",
+    "rpc_urls": [
+      "https://rpc-mainnet.campnetwork.xyz"
+    ],
+    "explorer": "https://camp.cloud.blockscout.com",
+    "aliases": [
+      "campmainnet",
+      "camp"
+    ]
+  },
+  {
+    "chain_id": 570,
+    "key": "rollux",
+    "name": "Rollux",
+    "native_symbol": "SYS",
+    "rpc_urls": [
+      "https://rpc.rollux.com"
+    ],
+    "explorer": "https://explorer.rollux.com",
+    "geckoterminal": "rollux",
+    "aliases": [
+      "sys-rollux"
+    ]
+  },
+  {
+    "chain_id": 614,
+    "key": "graphlinq-chain",
+    "name": "Graphlinq Blockchain",
+    "native_symbol": "GLQ",
+    "rpc_urls": [
+      "https://glq-dataseed.graphlinq.io"
+    ],
+    "explorer": "https://explorer.graphlinq.io",
+    "geckoterminal": "graphlinq-chain",
+    "aliases": [
+      "glq"
+    ]
+  },
+  {
+    "chain_id": 648,
+    "key": "endurance",
+    "name": "Endurance Smart Chain",
+    "native_symbol": "ACE",
+    "rpc_urls": [
+      "https://rpc-endurance.fusionist.io",
+      "https://lb.routeme.sh/rpc/evm/648"
+    ],
+    "explorer": "https://explorer.endurance.fusionist.io",
+    "geckoterminal": "endurance",
+    "aliases": [
+      "ace"
+    ]
+  },
+  {
+    "chain_id": 698,
+    "key": "matchain",
+    "name": "Matchain",
+    "native_symbol": "BNB",
+    "rpc_urls": [
+      "https://rpc.matchain.io",
+      "https://rpc.ankr.com/matchain_mainnet"
+    ],
+    "explorer": "https://matchscan.io"
+  },
+  {
+    "chain_id": 714,
+    "key": "eden",
+    "name": "Eden",
+    "native_symbol": "TIA",
+    "rpc_urls": [
+      "https://rpc.eden.gateway.fm"
+    ],
+    "explorer": "https://eden.blockscout.com"
+  },
+  {
+    "chain_id": 766,
+    "key": "ql1",
+    "name": "QL1",
+    "native_symbol": "QOM",
+    "rpc_urls": [
+      "https://evm-rpc-ql1.mschihuahua.org",
+      "https://evm-rpc-ql1.foxxone.one"
+    ],
+    "explorer": "https://scan.qom.one",
+    "geckoterminal": "ql1",
+    "aliases": [
+      "qom"
+    ]
+  },
+  {
+    "chain_id": 1100,
+    "key": "dymension",
+    "name": "Dymension",
+    "native_symbol": "DYM",
+    "rpc_urls": [
+      "https://dymension.api.onfinality.io/public",
+      "https://jsonrpc.dymension.nodestake.org",
+      "https://rollapp.jrpc.cumulo.com.es",
+      "https://lb.routeme.sh/rpc/evm/1100",
+      "https://dymension.drpc.org"
+    ],
+    "explorer": "https://dym.fyi"
+  },
+  {
+    "chain_id": 1231,
+    "key": "ultron",
+    "name": "Ultron",
+    "native_symbol": "ULX",
+    "rpc_urls": [
+      "https://ultron-rpc.net"
+    ],
+    "explorer": "https://ulxscan.com",
+    "geckoterminal": "ultron",
+    "aliases": [
+      "utronmainnet"
+    ]
+  },
+  {
+    "chain_id": 1480,
+    "key": "vana",
+    "name": "Vana",
+    "native_symbol": "VANA",
+    "rpc_urls": [
+      "https://rpc.vana.org"
+    ],
+    "explorer": "https://vanascan.io",
+    "geckoterminal": "vana"
+  },
+  {
+    "chain_id": 1514,
+    "key": "story",
+    "name": "Data Network",
+    "native_symbol": "DATA",
+    "rpc_urls": [
+      "https://mainnet.datarpc.io",
+      "https://mainnet.storyrpc.io",
+      "https://story-mainnet-evm.itrocket.net",
+      "https://infra.originstake.com/story/evm",
+      "https://story-json-rpc.stakely.io"
+    ],
+    "explorer": "https://datanetscan.io",
+    "geckoterminal": "story",
+    "aliases": [
+      "data",
+      "data-network"
+    ]
+  },
+  {
+    "chain_id": 1729,
+    "key": "reyachain",
+    "name": "Reya Network",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.reya.network"
+    ],
+    "explorer": "https://explorer.reya.network",
+    "aliases": [
+      "reya",
+      "reya-network"
+    ]
+  },
+  {
+    "chain_id": 1776,
+    "key": "injective",
+    "name": "Injective",
+    "native_symbol": "INJ",
+    "rpc_urls": [
+      "https://sentry.evm-rpc.injective.network",
+      "https://injectiveevm-rpc.polkachu.com"
+    ],
+    "explorer": "https://blockscout.injective.network",
+    "geckoterminal": "injective"
+  },
+  {
+    "chain_id": 1890,
+    "key": "lightlink-phoenix",
+    "name": "Lightlink Phoenix",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://replicator.phoenix.lightlink.io/rpc/v1"
+    ],
+    "explorer": "https://phoenix.lightlink.io",
+    "geckoterminal": "lightlink-phoenix",
+    "aliases": [
+      "lightlink_phoenix",
+      "lightlink"
+    ]
+  },
+  {
+    "chain_id": 1907,
+    "key": "bitcichain",
+    "name": "Bitcichain",
+    "native_symbol": "BITCI",
+    "rpc_urls": [
+      "https://rpc.bitci.com"
+    ],
+    "explorer": "https://bitciexplorer.com",
+    "aliases": [
+      "bitci"
+    ]
+  },
+  {
+    "chain_id": 1990,
+    "key": "qie",
+    "name": "QIEMainnet",
+    "native_symbol": "QIE",
+    "rpc_urls": [
+      "https://rpc5mainnet.qie.digital",
+      "https://rpc1mainnet.qie.digital"
+    ],
+    "explorer": "https://mainnet.qie.digital/",
+    "aliases": [
+      "qiev3"
+    ]
+  },
+  {
+    "chain_id": 2345,
+    "key": "goat",
+    "name": "GOAT Network",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://rpc.ankr.com/goat_mainnet",
+      "https://rpc.goat.network",
+      "https://goat-mainnet-alpha.drpc.org"
+    ],
+    "explorer": "https://explorer.goat.network",
+    "geckoterminal": "goat"
+  },
+  {
+    "chain_id": 3344,
+    "key": "pentagon-chain",
+    "name": "Pentagon Chain",
+    "native_symbol": "PC",
+    "rpc_urls": [
+      "https://rpc.pentagon.games"
+    ],
+    "explorer": "https://explorer.pentagon.games",
+    "aliases": [
+      "pentagonchain"
+    ]
+  },
+  {
+    "chain_id": 4048,
+    "key": "ganchain",
+    "name": "GANchain L1",
+    "native_symbol": "GPU",
+    "rpc_urls": [
+      "https://rpc.gpu.net"
+    ],
+    "explorer": "https://ganscan.gpu.net"
+  },
+  {
+    "chain_id": 4200,
+    "key": "merlin-chain",
+    "name": "Merlin",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://rpc.merlinchain.io"
+    ],
+    "explorer": "https://scan.merlinchain.io",
+    "geckoterminal": "merlin-chain",
+    "aliases": [
+      "merlin-mainnet"
+    ]
+  },
+  {
+    "chain_id": 4352,
+    "key": "memecore",
+    "name": "MemeCore",
+    "native_symbol": "M",
+    "rpc_urls": [
+      "https://rpc.memecore.net"
+    ],
+    "explorer": "https://memecorescan.io",
+    "geckoterminal": "memecore",
+    "aliases": [
+      "m"
+    ]
+  },
+  {
+    "chain_id": 5234,
+    "key": "humanode",
+    "name": "Humanode",
+    "native_symbol": "eHMND",
+    "rpc_urls": [
+      "https://explorer-rpc-http.mainnet.stages.humanode.io"
+    ],
+    "explorer": "https://humanode.subscan.io",
+    "geckoterminal": "humanode",
+    "aliases": [
+      "hmnd"
+    ]
+  },
+  {
+    "chain_id": 5888,
+    "key": "mantra-evm",
+    "name": "MANTRA Chain",
+    "native_symbol": "MANTRA",
+    "rpc_urls": [
+      "https://evm.mantrachain.io"
+    ],
+    "explorer": "https://blockscout.mantrascan.io",
+    "geckoterminal": "mantra-evm",
+    "aliases": [
+      "mantra"
+    ]
+  },
+  {
+    "chain_id": 6880,
+    "key": "mtt-network",
+    "name": "MTT Network",
+    "native_symbol": "MTT",
+    "rpc_urls": [
+      "https://evm-rpc.mtt.network"
+    ],
+    "explorer": "https://explorer.mtt.network"
+  },
+  {
+    "chain_id": 6900,
+    "key": "nibiru",
+    "name": "Nibiru cataclysm-1",
+    "native_symbol": "NIBI",
+    "rpc_urls": [
+      "https://evm-rpc.nibiru.fi"
+    ],
+    "aliases": [
+      "cataclysm-1"
+    ]
+  },
+  {
+    "chain_id": 7200,
+    "key": "xsat",
+    "name": "exSat",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://evm.exsat.network"
+    ],
+    "explorer": "https://scan.exsat.network",
+    "aliases": [
+      "exsat"
+    ]
+  },
+  {
+    "chain_id": 7560,
+    "key": "cyber",
+    "name": "Cyber",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://cyber.alt.technology",
+      "https://rpc.cyber.co"
+    ],
+    "explorer": "https://cyberscan.co",
+    "geckoterminal": "cyber",
+    "aliases": [
+      "cyeth"
+    ]
+  },
+  {
+    "chain_id": 8668,
+    "key": "hela",
+    "name": "Hela Official Runtime",
+    "native_symbol": "HLUSD",
+    "rpc_urls": [
+      "https://mainnet-rpc.helachain.com"
+    ],
+    "explorer": "https://mainnet-blockexplorer.helachain.com",
+    "geckoterminal": "hela"
+  },
+  {
+    "chain_id": 9008,
+    "key": "shido-network",
+    "name": "Shido Network",
+    "native_symbol": "SHIDO",
+    "rpc_urls": [
+      "https://evm.shidoscan.net"
+    ],
+    "explorer": "https://shidoscan.com",
+    "geckoterminal": "shido-network",
+    "aliases": [
+      "shido"
+    ]
+  },
+  {
+    "chain_id": 9898,
+    "key": "larissa-mainnet",
+    "name": "Larissa Chain",
+    "native_symbol": "LRS",
+    "rpc_urls": [
+      "https://rpc.larissa.network"
+    ],
+    "explorer": "https://scan.larissa.network",
+    "geckoterminal": "larissa-mainnet",
+    "aliases": [
+      "lrs"
+    ]
+  },
+  {
+    "chain_id": 10000,
+    "key": "bch",
+    "name": "Smart Bitcoin Cash",
+    "native_symbol": "BCH",
+    "rpc_urls": [
+      "https://smartbch.greyh.at"
+    ],
+    "geckoterminal": "bch",
+    "aliases": [
+      "smartbch"
+    ]
+  },
+  {
+    "chain_id": 11235,
+    "key": "haqq-network",
+    "name": "Haqq Network",
+    "native_symbol": "ISLM",
+    "rpc_urls": [
+      "https://rpc.eth.haqq.network",
+      "https://haqq-mainnet.gateway.tatum.io",
+      "https://haqq.drpc.org"
+    ],
+    "explorer": "https://explorer.haqq.network",
+    "geckoterminal": "haqq-network",
+    "aliases": [
+      "islm",
+      "haqq"
+    ]
+  },
+  {
+    "chain_id": 22776,
+    "key": "map-protocol",
+    "name": "MAP Protocol",
+    "native_symbol": "MAPO",
+    "rpc_urls": [
+      "https://rpc.maplabs.io"
+    ],
+    "explorer": "https://maposcan.io",
+    "geckoterminal": "map-protocol",
+    "aliases": [
+      "mapo"
+    ]
+  },
+  {
+    "chain_id": 23294,
+    "key": "oasis-sapphire",
+    "name": "Oasis Sapphire",
+    "native_symbol": "ROSE",
+    "rpc_urls": [
+      "https://sapphire.oasis.io"
+    ],
+    "explorer": "https://explorer.oasis.io/mainnet/sapphire",
+    "geckoterminal": "oasis-sapphire",
+    "aliases": [
+      "sapphire"
+    ]
+  },
+  {
+    "chain_id": 32520,
+    "key": "bitgert",
+    "name": "Bitgert",
+    "native_symbol": "Brise",
+    "rpc_urls": [
+      "https://rpc-bitgert.icecreamswap.com"
+    ],
+    "explorer": "https://brisescan.com",
+    "aliases": [
+      "brise"
+    ]
+  },
+  {
+    "chain_id": 33979,
+    "key": "funki",
+    "name": "Funki",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc-mainnet.funkichain.com"
+    ],
+    "explorer": "https://explorer.funkichain.com",
+    "geckoterminal": "funki"
+  },
+  {
+    "chain_id": 35441,
+    "key": "q-mainnet",
+    "name": "Q",
+    "native_symbol": "QGOV",
+    "rpc_urls": [
+      "https://rpc.q.org"
+    ],
+    "explorer": "https://explorer.q.org",
+    "geckoterminal": "q-mainnet",
+    "aliases": [
+      "q",
+      "q-protocol"
+    ]
+  },
+  {
+    "chain_id": 36900,
+    "key": "adi",
+    "name": "ADI Chain",
+    "native_symbol": "ADI",
+    "rpc_urls": [
+      "https://rpc.adifoundation.ai",
+      "https://adi.drpc.org"
+    ],
+    "explorer": "https://explorer.adifoundation.ai"
+  },
+  {
+    "chain_id": 41923,
+    "key": "edu-chain",
+    "name": "EDU Chain",
+    "native_symbol": "EDU",
+    "rpc_urls": [
+      "https://rpc.educhain.xyz"
+    ],
+    "explorer": "https://explorer.educhain.xyz"
+  },
+  {
+    "chain_id": 42262,
+    "key": "oasis-emerald",
+    "name": "Oasis Emerald",
+    "native_symbol": "ROSE",
+    "rpc_urls": [
+      "https://oasis-mainnet.gateway.tatum.io",
+      "https://emerald.oasis.io"
+    ],
+    "explorer": "https://explorer.oasis.io/mainnet/emerald"
+  },
+  {
+    "chain_id": 42420,
+    "key": "asset-chain",
+    "name": "Asset Chain",
+    "native_symbol": "RWA",
+    "rpc_urls": [
+      "https://mainnet-rpc.assetchain.org"
+    ],
+    "explorer": "https://scan.assetchain.org",
+    "aliases": [
+      "assetchain"
+    ]
+  },
+  {
+    "chain_id": 47763,
+    "key": "neo-x-mainnet",
+    "name": "Neo X",
+    "native_symbol": "GAS",
+    "rpc_urls": [
+      "https://mainnet-2.rpc.banelabs.org",
+      "https://mainnet-1.rpc.banelabs.org"
+    ],
+    "explorer": "https://xexplorer.neo.org",
+    "aliases": [
+      "neox-mainnet"
+    ]
+  },
+  {
+    "chain_id": 47805,
+    "key": "rei",
+    "name": "REI Network",
+    "native_symbol": "REI",
+    "rpc_urls": [
+      "https://rpc.rei.network"
+    ],
+    "explorer": "https://scan.rei.network"
+  },
+  {
+    "chain_id": 48900,
+    "key": "zircuit",
+    "name": "Zircuit",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://mainnet.zircuit.com",
+      "https://zircuit.rpc.sentio.xyz"
+    ],
+    "explorer": "https://explorer.zircuit.com",
+    "geckoterminal": "zircuit",
+    "aliases": [
+      "zircuit-mainnet"
+    ]
+  },
+  {
+    "chain_id": 52014,
+    "key": "electroneum",
+    "name": "Electroneum",
+    "native_symbol": "ETN",
+    "rpc_urls": [
+      "https://rpc.ankr.com/electroneum",
+      "https://rpc.electroneum.com"
+    ],
+    "explorer": "https://blockexplorer.electroneum.com",
+    "geckoterminal": "electroneum",
+    "aliases": [
+      "etn-mainnet"
+    ]
+  },
+  {
+    "chain_id": 60808,
+    "key": "bob",
+    "name": "BOB",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.gobob.xyz",
+      "https://bob.rpc.sentio.xyz"
+    ],
+    "explorer": "https://explorer.gobob.xyz"
+  },
+  {
+    "chain_id": 62621,
+    "key": "multivac",
+    "name": "MultiVAC",
+    "native_symbol": "MTV",
+    "rpc_urls": [
+      "https://rpc-eu.mtv.ac",
+      "https://rpc.mtv.ac"
+    ],
+    "explorer": "https://e.mtv.ac",
+    "geckoterminal": "multivac",
+    "aliases": [
+      "mtv"
+    ]
+  },
+  {
+    "chain_id": 72957,
+    "key": "rayls",
+    "name": "Rayls",
+    "native_symbol": "USDr",
+    "rpc_urls": [
+      "https://mainnet-rpc.rayls.com"
+    ],
+    "explorer": "https://explorer.rayls.com",
+    "aliases": [
+      "rls"
+    ]
+  },
+  {
+    "chain_id": 88811,
+    "key": "units-network",
+    "name": "Unit Zero",
+    "native_symbol": "UNIT0",
+    "rpc_urls": [
+      "https://rpc.unit0.dev"
+    ],
+    "geckoterminal": "units-network",
+    "aliases": [
+      "unit0-mainnet"
+    ]
+  },
+  {
+    "chain_id": 200901,
+    "key": "bitlayer",
+    "name": "Bitlayer",
+    "native_symbol": "BTC",
+    "rpc_urls": [
+      "https://rpc.bitlayer.org"
+    ],
+    "explorer": "https://www.btrscan.com",
+    "geckoterminal": "bitlayer",
+    "aliases": [
+      "btr"
+    ]
+  },
+  {
+    "chain_id": 258432,
+    "key": "althea",
+    "name": "Althea L1",
+    "native_symbol": "ALTHEA",
+    "rpc_urls": [
+      "https://rpc.althea.zone"
+    ],
+    "explorer": "https://mintscan.io/althea"
+  },
+  {
+    "chain_id": 432204,
+    "key": "dexalot",
+    "name": "Dexalot Subnet",
+    "native_symbol": "ALOT",
+    "rpc_urls": [
+      "https://subnets.avax.network/dexalot/mainnet/rpc"
+    ],
+    "explorer": "https://subnets.avax.network/dexalot"
+  },
+  {
+    "chain_id": 482120,
+    "key": "bitcoin-swap",
+    "name": "Bitcoin Swap",
+    "native_symbol": "BTCw",
+    "rpc_urls": [
+      "https://rpc.btcw.tech"
+    ],
+    "explorer": "https://explorer.btcw.tech"
+  },
+  {
+    "chain_id": 660279,
+    "key": "xai",
+    "name": "Xai",
+    "native_symbol": "XAI",
+    "rpc_urls": [
+      "https://xai-chain.net/rpc"
+    ],
+    "explorer": "https://explorer.xai-chain.net",
+    "geckoterminal": "xai"
+  },
+  {
+    "chain_id": 1440000,
+    "key": "xrpl-evm",
+    "name": "XRPL EVM",
+    "native_symbol": "XRP",
+    "rpc_urls": [
+      "https://rpc.xrplevm.org",
+      "https://xrpl.drpc.org"
+    ],
+    "explorer": "https://explorer.xrplevm.org",
+    "aliases": [
+      "xrplevm"
+    ]
+  },
+  {
+    "chain_id": 2121217,
+    "key": "ggchain",
+    "name": "GGCHAIN",
+    "native_symbol": "GG",
+    "rpc_urls": [
+      "https://rpc.gghyper.net"
+    ],
+    "explorer": "https://explorer.gghyper.net"
+  },
+  {
+    "chain_id": 2632500,
+    "key": "coti",
+    "name": "COTI",
+    "native_symbol": "COTI",
+    "rpc_urls": [
+      "https://mainnet.coti.io/rpc",
+      "https://new-york.fullnode.mainnet.coti.io/rpc",
+      "https://virginia.fullnode.mainnet.coti.io/rpc",
+      "https://mainnet.innovunode.io/rpc",
+      "https://tokyo.fullnode.mainnet.coti.io/rpc"
+    ],
+    "explorer": "https://mainnet.cotiscan.io",
+    "geckoterminal": "coti"
+  },
+  {
+    "chain_id": 10241024,
+    "key": "alienx",
+    "name": "AlienX",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://rpc.alienxchain.io/http"
+    ],
+    "explorer": "https://explorer.alienxchain.io",
+    "geckoterminal": "alienx"
+  },
+  {
+    "chain_id": 245022934,
+    "key": "neon",
+    "name": "neon",
+    "native_symbol": "ETH",
+    "rpc_urls": [
+      "https://operator-proxy.neonevm.org"
+    ]
+  },
+  {
+    "chain_id": 2046399126,
+    "key": "skale-europa",
+    "name": "SKALE Europa Hub",
+    "native_symbol": "sFUEL",
+    "rpc_urls": [
+      "https://mainnet.skalenodes.com/v1/elated-tan-skat"
+    ],
+    "explorer": "https://elated-tan-skat.explorer.mainnet.skalenodes.com",
+    "geckoterminal": "skale-europa"
+  }
+]

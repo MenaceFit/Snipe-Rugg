@@ -24,7 +24,12 @@ from snipe_rugg.config import get_settings, solana_request_rate
 from snipe_rugg.core.dedup import InMemoryDeduplicator
 from snipe_rugg.core.event_bus import EventBus
 from snipe_rugg.core.topics import TOPIC_NEW_TRADE
-from snipe_rugg.db.base import create_engine, create_session_factory, init_models
+from snipe_rugg.db.base import (
+    DEFAULT_SQLITE_URL,
+    create_engine,
+    create_session_factory,
+    init_models,
+)
 from snipe_rugg.db.repository import WalletRepository
 from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.discord_bot.alert_sink import DiscordAlertSink
@@ -57,8 +62,6 @@ from snipe_rugg.tracking.wallet_tracker import WalletTracker
 from snipe_rugg.traders.service import TraderAnalysisService
 
 logger = logging.getLogger("snipe_rugg.bot_main")
-
-DEFAULT_SQLITE_URL = "sqlite+aiosqlite:///snipe_rugg.db"
 
 
 async def run() -> None:

@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
+import math
 import random
 import re
 from collections.abc import AsyncIterator, Sequence
@@ -41,6 +42,9 @@ INITIAL_BATCH_SIZE = 50
 _COMMON_SPANS = (50_000, 30_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500, 250, 100, 50, 10, 1)
 MULTICALL_CHUNK = 150
 MIN_RATE = 0.5
+SECOND_CHANCE = 900.0
+"""Seconds before a node that was unreachable or refused access is tried again."""
+_ERROR_LABELS = 40
 
 
 class EvmRpcError(Exception):
@@ -136,6 +140,7 @@ class Endpoint:
     counts_calls: bool = False  # its rate limit applies to each call of a batch
     verified: bool = False
     disabled_reason: str | None = None
+    disabled_until: float = 0.0
     open_logs: bool = True
     old_state: bool = True  # balances and code as of an old block, not just logs
     history_floor: int = 0  # refuses blocks up to this one (a node that prunes old data)
@@ -149,6 +154,14 @@ class Endpoint:
     def host(self) -> str:
         """Host only: a user-supplied URL may carry an API key in its path."""
         return urlsplit(self.url).hostname or "?"
+
+    def disable(self, reason: str, until: float) -> None:
+        self.disabled_reason, self.disabled_until, self.verified = reason, until, False
+
+    def is_usable(self, now: float) -> bool:
+        if self.disabled_reason is not None and now >= self.disabled_until:
+            self.disabled_reason, self.strikes = None, 0  # its chain id gets checked again
+        return self.disabled_reason is None
 
     def ready_at(self, now: float) -> float:
         return max(now, self.next_slot, self.cooldown_until)
@@ -283,17 +296,17 @@ class EvmRpc:
         `span` is the number of blocks of logs wanted: a node accepting 100 times
         more blocks per call is worth waiting for."""
         while True:
+            now = self._now()
             usable = [
                 e
                 for e in self._endpoints
-                if e.disabled_reason is None
+                if e.is_usable(now)
                 and (e.open_logs or not open_logs)
                 and (block is None or block > e.history_floor)
                 and (e.old_state or not old_state)
             ]
             if not usable:
                 raise NoUsableEndpoint(f"no usable RPC endpoint ({self.describe_endpoints()})")
-            now = self._now()
             endpoint = min(usable, key=lambda e: e.finish_estimate(now, span))
             if endpoint.verified or await self._verify(endpoint):
                 return endpoint
@@ -309,11 +322,13 @@ class EvmRpc:
                     reported = int(await self._send(endpoint, "eth_chainId", []), 16)
                 except (_NodeError, httpx.HTTPError, ValueError, TypeError) as exc:
                     endpoint.fail(self._now())
+                    if endpoint.disabled_reason is not None:
+                        return False  # it said no: asking twice more won't help
                     if attempt == 2:
-                        endpoint.disabled_reason = f"unreachable ({type(exc).__name__})"
+                        endpoint.disable(f"unreachable ({type(exc).__name__})", self._now() + SECOND_CHANCE)
                     continue
                 if self._chain_id is not None and reported != self._chain_id:
-                    endpoint.disabled_reason = f"serves chain {reported}, expected {self._chain_id}"
+                    endpoint.disable(f"serves chain {reported}, expected {self._chain_id}", math.inf)
                     logger.warning(
                         "rpc_wrong_chain",
                         extra={"fields": {"host": endpoint.host, "expected": self._chain_id, "reported": reported}},
@@ -350,7 +365,7 @@ class EvmRpc:
             raise _NodeError(ErrorKind.RATE_LIMIT, "HTTP 429", _retry_after(response))
         if body is None or (response.status_code >= 400 and not _has_rpc_error(body)):
             if response.status_code in (401, 403):
-                endpoint.disabled_reason = f"HTTP {response.status_code}"
+                endpoint.disable(f"HTTP {response.status_code}", self._now() + SECOND_CHANCE)
             raise _NodeError(ErrorKind.OTHER, f"HTTP {response.status_code}")
         return body
 
@@ -370,6 +385,8 @@ class EvmRpc:
             endpoint.throttle(now, exc.retry_after)
             return
         label = type(exc).__name__ if not isinstance(exc, _NodeError) else exc.message[:80]
+        if label not in self.stats.errors and len(self.stats.errors) >= _ERROR_LABELS:
+            label = "other"
         self.stats.errors[label] = self.stats.errors.get(label, 0) + 1
         endpoint.fail(now)
 

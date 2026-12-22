@@ -7,45 +7,12 @@ from snipe_rugg.evm.blocks import BlockClock
 from snipe_rugg.radar.scan import RankedWallet, Scan, scan_chain
 from snipe_rugg.radar.score import wilson_low
 from snipe_rugg.radar.settings import RadarSettings
-from tests.evm_market import USDC, WETH, FakeMarket, climb, run_up
+from tests.evm_launches import DAY, HOUR, SETTINGS, Launch, launch_market
+from tests.evm_market import WETH, FakeMarket
 from tests.evm_node import addr
 
-DAY, HOUR = 86_400, 3600
-LAUNCH = 3e-9
-SETTINGS = RadarSettings(lookback_days=2, samples=48, min_buyers=10, min_volume_usd=0)
 SHARP, LUCKY, MACHINE = addr(0x5A), addr(0x1C), addr(0xB07)
-
-
-def _market(**options: object) -> FakeMarket:
-    market = FakeMarket(head=3 * DAY, **options)
-    usdc = market.pool(USDC, WETH)
-    for block in range(DAY, 3 * DAY, 600):
-        market.buy(addr(0x999), usdc, USDC, amount=3000, spend=1, block=block)
-    return market
-
-
-class Launch:
-    """A token that runs, and room for a few chosen wallets among its first buyers."""
-
-    def __init__(self, market: FakeMarket, number: int, *, top: float = 40, creator: str | None = None) -> None:
-        self.market = market
-        self.born = DAY + 2 * HOUR + number * 5 * HOUR
-        self.token = market.token(f"RUN{number}", born=self.born, creator=creator)
-        self.pool = market.pool(self.token)
-        self.prices = climb(LAUNCH, top * LAUNCH, 200, hold=70)
-        run_up(market, self.pool, self.token, start=self.born + 30, prices=self.prices, first_trader=(number + 1) * 0x10000)
-
-    def buy(self, wallet: str, *, minute: int, spend: float = 0.5, **options: object) -> float:
-        price = self.prices[minute]
-        self.market.buy(
-            wallet, self.pool, self.token, amount=spend / price, spend=spend, block=self.born + 32 + minute * 60, **options
-        )
-        return spend / price
-
-    def sell(self, wallet: str, amount: float, *, minute: int) -> None:
-        self.market.sell(
-            wallet, self.pool, self.token, amount=amount, receive=amount * self.prices[minute], block=self.born + 33 + minute * 60
-        )
+_market = launch_market
 
 
 async def _scan(market: FakeMarket, settings: RadarSettings = SETTINGS) -> Scan:

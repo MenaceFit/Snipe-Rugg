@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -18,13 +20,29 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.orm import DeclarativeBase
 
+DEFAULT_SQLITE_URL = "sqlite+aiosqlite:///snipe_rugg.db"
+"""A file in the current folder: nothing to install or configure."""
+
 
 class Base(DeclarativeBase):
     pass
 
 
 def create_engine(database_url: str, *, echo: bool = False, **kwargs: object) -> AsyncEngine:
-    return create_async_engine(database_url, echo=echo, **kwargs)  # type: ignore[arg-type]
+    engine = create_async_engine(database_url, echo=echo, **kwargs)  # type: ignore[arg-type]
+    if engine.dialect.name == "sqlite":
+        event.listen(engine.sync_engine, "connect", _share_the_file)
+    return engine
+
+
+def _share_the_file(connection: Any, _record: object) -> None:
+    """Several tasks, or a second terminal, use the same database: readers and a
+    writer must not lock each other out, and two writers wait their turn."""
+    cursor = connection.cursor()
+    cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA synchronous=NORMAL")
+    cursor.execute("PRAGMA busy_timeout=30000")
+    cursor.close()
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
@@ -32,7 +50,8 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 
 
 async def init_models(engine: AsyncEngine) -> None:
-    import snipe_rugg.db.models  # noqa: F401  (registers the tables on Base)
+    import snipe_rugg.db.models
+    import snipe_rugg.db.radar_models  # noqa: F401  (both register their tables on Base)
     from snipe_rugg.db.upgrade import upgrade_schema
 
     async with engine.begin() as conn:

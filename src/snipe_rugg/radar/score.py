@@ -51,6 +51,23 @@ class Score:
     """Each between 0 and 1."""
 
 
+@dataclass(slots=True, frozen=True)
+class Track:
+    """The facts a score rests on, whether from one scan or from all of them."""
+
+    discoveries: int
+    """Runners found early, several tokens of one creator counting as one."""
+    hits: int
+    copy_multiples: Sequence[float]
+    tokens_bought: int = 0
+    wins: int = 0
+    losses: int = 0
+    profit_usd: float | None = None
+    profit_share: float = 0.0
+    """Profit over money spent: what is left to judge by on a chain without a dollar price."""
+    too_busy: bool = False
+
+
 def wilson_low(successes: int, total: int, z: float = 1.28) -> float:
     """A cautious success rate: 1 out of 1 proves far less than 50 out of 50.
     (Lower bound of Wilson's interval; z=1.28 is a 90% one-sided confidence.)"""
@@ -99,23 +116,40 @@ def _price_after(runner: Runner, block: int, delay_blocks: float) -> float | Non
 
 def score_wallet(hits: Sequence[Hit], record: WalletRecord | None, money: Money) -> Score:
     # Several tokens from one creator are one discovery, not several.
-    distinct = len({hit.runner.creator or hit.runner.token.address for hit in hits})
+    discoveries = len({hit.runner.creator or hit.runner.token.address for hit in hits})
+    multiples = [hit.copy_multiple for hit in hits]
+    if record is None or not record.positions:
+        return grade(Track(discoveries, len(hits), multiples, too_busy=record is not None and record.too_busy))
+    return grade(
+        Track(
+            discoveries,
+            len(hits),
+            multiples,
+            tokens_bought=record.tokens_bought,
+            wins=record.wins,
+            losses=record.losses,
+            profit_usd=money.usd(record.profit),
+            profit_share=record.profit / record.invested if record.invested else 0.0,
+            too_busy=record.too_busy,
+        )
+    )
+
+
+def grade(track: Track) -> Score:
     parts = dict.fromkeys(WEIGHTS, 0.0)
-    parts["repeat"] = 1 - 0.5**distinct
-    parts["copy"] = min(1.0, math.log2(max(1.0, statistics.median(h.copy_multiple for h in hits))) / 4) if hits else 0.0
-    if record is not None and record.positions:
-        parts["precision"] = min(1.0, wilson_low(min(len(hits), record.tokens_bought), record.tokens_bought) / 0.4)
-        parts["wins"] = min(1.0, wilson_low(record.wins, record.wins + record.losses) / 0.6)
-        parts["profit"] = _profit_part(record, money)
+    parts["repeat"] = 1 - 0.5**track.discoveries
+    if track.copy_multiples:
+        parts["copy"] = min(1.0, math.log2(max(1.0, statistics.median(track.copy_multiples))) / 4)
+    bought = track.tokens_bought
+    parts["precision"] = min(1.0, wilson_low(min(track.hits, bought), bought) / 0.4)
+    parts["wins"] = min(1.0, wilson_low(track.wins, track.wins + track.losses) / 0.6)
+    parts["profit"] = _profit_part(track)
     total = 100 * sum(WEIGHTS[name] * value for name, value in parts.items())
-    if record is not None and record.too_busy:
-        total *= _BUSY_FACTOR
-    return Score(round(total, 1), parts)
+    return Score(round(total * (_BUSY_FACTOR if track.too_busy else 1), 1), parts)
 
 
-def _profit_part(record: WalletRecord, money: Money) -> float:
+def _profit_part(track: Track) -> float:
     """0 at break-even, half around a thousand dollars, full at ten thousand."""
-    dollars = money.usd(record.profit)
-    if dollars is not None:
-        return min(1.0, math.log10(1 + max(0.0, dollars) / 100) / 2)
-    return min(1.0, max(0.0, record.profit / record.invested) / 3) if record.invested else 0.0
+    if track.profit_usd is not None:
+        return min(1.0, math.log10(1 + max(0.0, track.profit_usd) / 100) / 2)
+    return min(1.0, max(0.0, track.profit_share) / 3)

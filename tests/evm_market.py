@@ -35,6 +35,12 @@ class FakeMarket:
         self.supplies = {WETH: 5_000.0, USDC: 9_000_000.0}
         self.holdings: dict[tuple[str, str], float] = {}
         self.pools: dict[str, tuple[str, str, str]] = {}  # id -> token0, token1, kind
+        self.owners: dict[str, str] = {}
+        self.blocked: dict[str, set[str]] = {}  # token -> recipients its contract refuses
+        self.largest_transfer: dict[str, float] = {}
+        self.taxes: dict[str, tuple[float, float]] = {}  # token -> share kept of a purchase, of a sale
+        self.liquidity: dict[str, int] = {}  # v3 and v4 pools
+        self.shares: dict[str, dict[str, float]] = {}  # v2 pool -> who owns its liquidity
         self.node.balances[WETH] = raw(WETH, 5_000)
         for contract in (WETH, USDC, ROUTER, POOL_MANAGER):
             self.node.births[contract] = 1
@@ -98,13 +104,19 @@ class FakeMarket:
         tokens, money = raw(token, amount), raw(quote, quote_amount)
         native = quote in (WETH, abi.ZERO_ADDRESS)
         payer = ROUTER if native else trader
+        buy_tax, sell_tax = self.taxes.get(token, (0.0, 0.0))
         if quote != abi.ZERO_ADDRESS:
             path = (payer, holder) if buying else (holder, payer)
             self.node.add_transfer(token=quote, sender=path[0], recipient=path[1], amount=money, block=block, tx=tx)
         if buying:
-            for who, share in (split or {trader: 1.0}).items():
-                self.transfer(token, holder, who, amount=amount * share, block=block, tx=tx)
+            for who, share in (split or {trader: 1.0 - buy_tax, token: buy_tax}).items():
+                if share:
+                    self.transfer(token, holder, who, amount=amount * share, block=block, tx=tx)
         else:
+            if sell_tax:
+                self.transfer(token, trader, token, amount=amount * sell_tax, block=block, tx=tx)
+                amount *= 1 - sell_tax
+                tokens = raw(token, amount)
             self.transfer(token, trader, holder, amount=amount, block=block, tx=tx)
         into_pool = {token: -tokens if buying else tokens, quote: money if buying else -money}
         self._swap_log(pool, kind, into_pool[token0], into_pool[token1], block, tx)
@@ -131,7 +143,7 @@ class FakeMarket:
 
     def _swap_log(self, pool: str, kind: str, in0: int, in1: int, block: int, tx: str) -> None:
         price = abi.encode_uint(int(math.sqrt(abs(in1) / abs(in0)) * 2**96))
-        rest = abi.encode_uint(10**20) + signed_word(0)
+        rest = abi.encode_uint(self.liquidity.get(pool, 10**20)) + signed_word(0)
         who = [abi.topic_from_address(ROUTER), abi.topic_from_address(ROUTER)]
         if kind == "v2":
             data = "".join(abi.encode_uint(v) for v in (max(in0, 0), max(in1, 0), max(-in0, 0), max(-in1, 0)))
@@ -171,11 +183,23 @@ class FakeMarket:
             if selector == abi.SEL_BALANCE_OF:
                 held = self.holdings.get((target, abi.address_from_word(argument[:64])), 0.0)
                 return "0x" + abi.encode_uint(max(0, raw(target, held)))
+            if selector == abi.SEL_OWNER and target in self.owners:
+                return "0x" + abi.encode_address(self.owners[target])
+            if selector == abi.SEL_TRANSFER:
+                recipient, amount = abi.address_from_word(argument[:64]), abi.to_uint(argument[64:128]) / 10**18
+                held = self.holdings.get((target, request.get("from", "").lower()), 0.0)
+                refused = recipient in self.blocked.get(target, ()) or amount > self.largest_transfer.get(target, 1e30)
+                return None if refused or amount > held * (1 + 1e-9) else "0x" + abi.encode_uint(1)
         if target in self.pools and self.pools[target][2] != "v4":
             if selector == abi.SEL_TOKEN0:
                 return "0x" + abi.encode_address(self.pools[target][0])
             if selector == abi.SEL_TOKEN1:
                 return "0x" + abi.encode_address(self.pools[target][1])
+        if target in self.shares:
+            if selector == abi.SEL_TOTAL_SUPPLY:
+                return "0x" + abi.encode_uint(raw(target, sum(self.shares[target].values())))
+            if selector == abi.SEL_BALANCE_OF:
+                return "0x" + abi.encode_uint(raw(target, self.shares[target].get(abi.address_from_word(argument[:64]), 0)))
         return None
 
 

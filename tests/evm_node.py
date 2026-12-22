@@ -62,9 +62,12 @@ class FakeNode:
         self.births: dict[str, int] = {}  # block each contract was deployed at
         self.balances: dict[str, int] = {}
         self.nonces: dict[str, int] = {}
+        self.storage: dict[tuple[str, str], str] = {}
         self.call_handler: Callable[[dict[str, Any]], str | None] = lambda request: None
         self.requests: list[tuple[str, list[Any]]] = []
         self.throttle_next = 0  # answer 429 to this many upcoming HTTP requests
+        self.down = False
+        self.forbidden = False
         self.max_topics = max_topics
         self.calls_per_second = calls_per_second  # counted call by call, even inside a batch
         self._allowance = (calls_per_second or 0) / 5
@@ -122,6 +125,10 @@ class FakeNode:
         return httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("connection refused", request=request)
+        if self.forbidden:
+            return httpx.Response(403, text="Forbidden")
         if self.throttle_next > 0:
             self.throttle_next -= 1
             return httpx.Response(429, json={"error": {"code": 429, "message": "Too Many Requests"}})
@@ -191,6 +198,9 @@ class FakeNode:
     def _eth_getTransactionCount(self, address: str, tag: str) -> str:
         self._check_state(tag)
         return hex(self.nonces.get(address.lower(), 0))
+
+    def _eth_getStorageAt(self, address: str, slot: str, _tag: str) -> str:
+        return self.storage.get((address.lower(), slot), "0x" + "0" * 64)
 
     def _eth_getTransactionReceipt(self, tx: str) -> dict[str, Any] | None:
         return self.receipts.get(tx)

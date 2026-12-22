@@ -50,6 +50,7 @@ class Trade:
     tx_hash: str
     buyer: str = ""
     """Who sent the transaction, when neither the wallet nor its money did."""
+    block: int = 0
 
 
 @dataclass(slots=True, frozen=True)
@@ -103,6 +104,8 @@ class WalletRecord:
     too_busy: bool = False
     """Trades too much to be read, and to be a person."""
     not_read: bool = False
+    through_service: bool = False
+    """Somebody else sends its transactions for it: a trading bot, a relayer."""
     trades: list[Trade] = field(default_factory=list)
     movements: list[Movement] = field(default_factory=list)
     positions: list[Position] = field(default_factory=list)
@@ -161,7 +164,7 @@ async def read_ledger(
     end = tape.end.number
     affordable = max_calls * rpc.log_span // 2
     from_block = max(tape.start.number, end - affordable + 1)
-    transfers = await _transfers_of(rpc, wallets, from_block, end)
+    transfers = await transfers_of_wallets(rpc, wallets, from_block, end)
     records = {wallet: WalletRecord(wallet, tape.time_of(from_block)) for wallet in wallets}
 
     blocks: dict[str, int] = {}
@@ -186,7 +189,7 @@ async def read_ledger(
     receipts = await rpc.get_receipts(list(wanted))
     await book.learn_from_receipts(receipts)
     read = {w for w, record in records.items() if not record.too_busy and not record.not_read}
-    reader = _Reader(book, money, read)
+    reader = TradeReader(book, money, read)
     unpriced = [tx for tx, receipt in receipts.items() if reader.needs_value(receipt)]
     values = {
         tx: int(body.get("value") or "0x0", 16) for tx, body in (await rpc.get_transactions(unpriced)).items()
@@ -203,7 +206,7 @@ async def read_ledger(
     return Ledger(records, transfers)
 
 
-async def _transfers_of(rpc: EvmRpc, wallets: Sequence[str], from_block: int, to_block: int) -> list[Transfer]:
+async def transfers_of_wallets(rpc: EvmRpc, wallets: Sequence[str], from_block: int, to_block: int) -> list[Transfer]:
     """Token transfers to or from any of the wallets, in chain order."""
     topics = [topic_from_address(wallet) for wallet in wallets]
     size = len(topics)
@@ -234,7 +237,9 @@ class _Leg:
     coins: float = 0.0
 
 
-class _Reader:
+class TradeReader:
+    """What a transaction meant to each of the wallets, from its receipt."""
+
     def __init__(self, book: PoolBook, money: Money, wallets: set[str]) -> None:
         self._book = book
         self._money = money
@@ -265,17 +270,21 @@ class _Reader:
             acted = _sender(receipt) == wallet or money_change < 0 or _operated_by(receipt, wallet)
             spent = max(0.0, -money_change) + (value / ONE_COIN if _sender(receipt) == wallet else 0.0)
             outside_pools = sum(amount > 0 and token not in legs for token, amount in changes.items())
+            tx, block = receipt["transactionHash"], int(receipt["blockNumber"], 16)
+            stranger = "" if acted else _sender(receipt)
             for token, amount in changes.items():
                 leg = legs.get(token)
-                tx = receipt["transactionHash"]
-
-                buyer = "" if acted else _sender(receipt)
 
                 def trade(
-                    coins: float | None, amount: int = amount, token: str = token, tx: str = tx, buyer: str = buyer
+                    coins: float | None,
+                    amount: int = amount,
+                    token: str = token,
+                    wallet: str = wallet,
+                    tx: str = tx,
+                    block: int = block,
+                    buyer: str = stranger if amount > 0 else "",
                 ) -> None:
-                    buyer = buyer if amount > 0 else ""
-                    trades.append(Trade(wallet, token, amount > 0, abs(amount), coins, timestamp, tx, buyer))  # noqa: B023
+                    trades.append(Trade(wallet, token, amount > 0, abs(amount), coins, timestamp, tx, buyer, block))
 
                 if leg and leg.tokens < 0 < amount and leg.coins > 0:
                     trade(leg.coins * min(1.0, amount / -leg.tokens))
@@ -367,6 +376,7 @@ def _set_baits_apart(record: WalletRecord) -> None:
     by_itself = sum(t.is_buy and not t.buyer for t in record.trades)
     sold = {t.token for t in record.trades if not t.is_buy}
     if len(for_it) >= _USUAL_SERVICE and len(for_it) > by_itself and any(t.token in sold for t in for_it):
+        record.through_service = True
         return
     record.trades = [t for t in record.trades if not t.buyer]
     record.movements += [Movement(t.wallet, t.buyer, t.token, t.amount, t.timestamp, t.tx_hash) for t in for_it]

@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 import sys
 from datetime import UTC, datetime
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
 
 import orjson
@@ -43,10 +45,16 @@ class ConsoleFormatter(logging.Formatter):
         return super().format(record)
 
 
-def configure_logging(*, level: str = "INFO", fmt: str = "json") -> None:
-    handler = logging.StreamHandler(sys.stdout)
+def configure_logging(*, level: str = "INFO", fmt: str = "json", file: Path | None = None) -> None:
+    """To the terminal, or to a file that only appears once there is something to say."""
+    handler: logging.Handler = logging.StreamHandler(sys.stdout)
+    if file is not None:
+        handler = RotatingFileHandler(file, maxBytes=2_000_000, backupCount=1, encoding="utf-8", delay=True)
     handler.setFormatter(JsonFormatter() if fmt == "json" else ConsoleFormatter())
     root = logging.getLogger()
     root.handlers.clear()
     root.addHandler(handler)
     root.setLevel(level.upper())
+    # These log every address they call, and API keys are part of some addresses.
+    for chatty in ("httpx", "httpcore", "websockets"):
+        logging.getLogger(chatty).setLevel(logging.WARNING)

@@ -57,6 +57,8 @@ class Swap:
     block: int
     log_index: int
     timestamp: int | None
+    liquidity: int | None = None
+    """In range after the swap, for the DEXes that report it (V3 and V4 kinds)."""
 
     @property
     def is_v4(self) -> bool:
@@ -113,6 +115,7 @@ def parse_swap(log: dict[str, Any]) -> Swap | None:
     emitter = log["address"].lower()
     pool = emitter
     sqrt_price: int | None = None
+    liquidity: int | None = None
     topic = topics[0]
 
     if topic in (TOPIC_SWAP_V2, TOPIC_SWAP_SOLIDLY):
@@ -124,11 +127,13 @@ def parse_swap(log: dict[str, Any]) -> Swap | None:
         if len(data) < 3:
             return None
         amount0, amount1, sqrt_price = to_int(data[0]), to_int(data[1]), to_uint(data[2])
+        liquidity = to_uint(data[3]) if len(data) > 3 else None
     elif topic == TOPIC_SWAP_V4:
         if len(data) < 3 or len(topics) < 2:
             return None
         pool = topics[1].lower()
         amount0, amount1, sqrt_price = -to_int(data[0]), -to_int(data[1]), to_uint(data[2])
+        liquidity = to_uint(data[3]) if len(data) > 3 else None
     else:  # pragma: no cover - SWAP_TOPICS and the branches above are kept in step
         return None
 
@@ -144,6 +149,7 @@ def parse_swap(log: dict[str, Any]) -> Swap | None:
         block=_hex_int(log.get("blockNumber")),
         log_index=_hex_int(log.get("logIndex")),
         timestamp=_timestamp(log),
+        liquidity=liquidity,
     )
 
 

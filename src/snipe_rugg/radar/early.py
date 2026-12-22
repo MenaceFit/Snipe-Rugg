@@ -107,14 +107,14 @@ async def read_early_trading(
     result.first_transfer = transfers[0]
     transactions = _group(transfers, time_of)
     pools = book.of_token(token)
-    _add_swaps(transactions, token, book, money, await _swaps_of(rpc, pools, from_block, to_block), time_of, result)
+    _add_swaps(transactions, token, book, money, await swaps_of(rpc, pools, from_block, to_block), time_of, result)
 
     sources = _unexplained_sources(transactions, book.emitters)
     examples = await _examine(rpc, sources)
     await book.learn_from_receipts(examples.receipts)
     discovered = [pool for pool in book.of_token(token) if pool not in pools]
     if discovered:
-        swaps = await _swaps_of(rpc, discovered, from_block, to_block)
+        swaps = await swaps_of(rpc, discovered, from_block, to_block)
         _add_swaps(transactions, token, book, money, swaps, time_of, result)
         sources = _unexplained_sources(transactions, book.emitters)
     payments = await _curve_payments(rpc, money, transactions, sources, examples)
@@ -137,7 +137,7 @@ async def read_prices(
 ) -> list[tuple[int, float]]:
     """(block, price) of every trade in the pools known so far."""
     result = EarlyTrading(token, from_block, to_block)
-    _add_swaps({}, token, book, money, await _swaps_of(rpc, book.of_token(token), from_block, to_block), time_of, result)
+    _add_swaps({}, token, book, money, await swaps_of(rpc, book.of_token(token), from_block, to_block), time_of, result)
     return sorted(result.prices)
 
 
@@ -150,21 +150,21 @@ async def _first_transfers(
     """The transfers from `from_block` on, up to about `wanted` of them, and the
     block they really go up to. A first slice tells how far the budget reaches."""
     middle = min(to_block, from_block + max(1, int((to_block - from_block + 1) * _FIRST_SLICE)) - 1)
-    found = await _transfers(rpc, token, from_block, middle)
+    found = await transfers_of(rpc, token, from_block, middle)
     if middle >= to_block or len(found) >= wanted:
         return found, middle
     density = len(found) / (middle - from_block + 1)
     reach = to_block if density == 0 else min(to_block, middle + int((wanted - len(found)) / density * 1.3))
-    return found + await _transfers(rpc, token, middle + 1, reach), reach
+    return found + await transfers_of(rpc, token, middle + 1, reach), reach
 
 
-async def _transfers(rpc: EvmRpc, token: str, from_block: int, to_block: int) -> list[Transfer]:
+async def transfers_of(rpc: EvmRpc, token: str, from_block: int, to_block: int) -> list[Transfer]:
     return parse_transfers(
         await rpc.get_logs(from_block=from_block, to_block=to_block, address=token, topics=[TOPIC_TRANSFER])
     )
 
 
-async def _swaps_of(rpc: EvmRpc, pools: Iterable[Pool], from_block: int, to_block: int) -> list[Swap]:
+async def swaps_of(rpc: EvmRpc, pools: Iterable[Pool], from_block: int, to_block: int) -> list[Swap]:
     contracts = [pool.id for pool in pools if not pool.is_v4]
     shared: dict[str, list[str]] = defaultdict(list)
     for pool in pools:

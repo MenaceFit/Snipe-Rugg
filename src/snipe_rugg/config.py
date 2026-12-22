@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     discord_token: str = ""
     discord_alert_channel_id: int | None = None
+    discord_webhook_url: str = ""
+    """Where `snipe-rugg watch` also sends its alerts; no bot is needed for that."""
 
     solana_rpc_http: str = "https://api.mainnet-beta.solana.com"
     solana_rpc_ws: str = "wss://api.mainnet-beta.solana.com"

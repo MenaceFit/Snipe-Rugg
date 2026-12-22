@@ -5,7 +5,7 @@ import logging
 import math
 import statistics
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from snipe_rugg.evm.blocks import BlockClock
@@ -43,12 +43,17 @@ class Scan:
     hunt: Hunt
     wallets: list[RankedWallet] = field(default_factory=list)
     clusters: list[Cluster] = field(default_factory=list)
-    early_buyers: int = 0
+    hits: dict[str, list[Hit]] = field(default_factory=dict)
+    """Every early buyer of a runner, including those whose record wasn't read."""
     contracts_skipped: int = 0
     records_problem: str | None = None
     """Why the wallets' full records could not be read, if so."""
     requests: int = 0
     seconds: float = 0.0
+
+    @property
+    def early_buyers(self) -> int:
+        return len(self.hits)
 
 
 async def scan_chain(
@@ -58,17 +63,20 @@ async def scan_chain(
     *,
     until: int | None = None,
     native_symbol: str | None = None,
+    past_hits: Mapping[str, int] | None = None,
     report: Callable[[str], None] = lambda step: None,
 ) -> Scan:
+    """`past_hits`: how many runners each wallet already found, here or on other
+    chains. One early purchase proves little; coming from a wallet that has done
+    it before, it is worth reading that wallet's record."""
     settings = settings or RadarSettings()
     started, requests = time.monotonic(), rpc.stats.requests
     hunt = await hunt_runners(rpc, clock, settings, until=until, native_symbol=native_symbol, report=report)
     scan = Scan(hunt)
-    hits = collect_hits(hunt, settings)
-    scan.early_buyers = len(hits)
+    hits = scan.hits = collect_hits(hunt, settings)
     if hits:
         report(f"{len(hunt.runners)} runners, {len(hits)} early buyers; reading the best ones' full records")
-        wallets = await _people(rpc, scan, _by_promise(hits), settings.max_wallets)
+        wallets = await people_among(rpc, scan, _by_promise(hits, past_hits or {}), settings.max_wallets)
         ledger = await _ledger(rpc, scan, wallets)
         report("looking for links between them")
         scan.clusters = await find_clusters(rpc, hunt, wallets, ledger.transfers)
@@ -78,16 +86,16 @@ async def scan_chain(
     return scan
 
 
-def _by_promise(hits: dict[str, list[Hit]]) -> list[str]:
+def _by_promise(hits: dict[str, list[Hit]], past_hits: Mapping[str, int]) -> list[str]:
     """Most runners first; then whoever left the most room to those behind."""
     def promise(wallet: str) -> tuple[int, float]:
         own = hits[wallet]
-        return len(own), sum(math.log2(max(1.0, h.copy_multiple)) for h in own)
+        return len(own) + past_hits.get(wallet, 0), sum(math.log2(max(1.0, h.copy_multiple)) for h in own)
 
     return sorted(hits, key=promise, reverse=True)
 
 
-async def _people(rpc: EvmRpc, scan: Scan, wallets: Sequence[str], wanted: int) -> list[str]:
+async def people_among(rpc: EvmRpc, scan: Scan, wallets: Sequence[str], wanted: int) -> list[str]:
     """Contracts that end up with tokens are vaults, bots or lockers: nobody to follow."""
     people: list[str] = []
     for start in range(0, len(wallets), wanted):

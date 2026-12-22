@@ -50,6 +50,52 @@ SEL_BALANCE_OF = "0x70a08231"
 SEL_TRANSFER = "0xa9059cbb"
 SEL_AGGREGATE3 = "0x82ad56cb"
 
+# Where EIP-1967 proxies keep the address of the code they run.
+IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
+BEACON_SLOT = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50"
+
+OWNER_POWERS: dict[str, tuple[tuple[str, str], ...]] = {
+    "create more tokens": (
+        ("mint(address,uint256)", "40c10f19"),
+        ("mint(uint256)", "a0712d68"),
+    ),
+    "block wallets": (
+        ("blacklist(address)", "f9f92be4"),
+        ("setBlacklist(address,bool)", "153b0d1e"),
+        ("addBlacklist(address)", "9cfe42da"),
+        ("blacklistAddress(address,bool)", "455a4396"),
+        ("addToBlacklist(address)", "44337ea1"),
+        ("blockAddress(address)", "ad2bb1b3"),
+        ("setBots(address[])", "b515566a"),
+        ("addBots(address[])", "d34628cc"),
+        ("setBot(address,bool)", "342aa8b5"),
+    ),
+    "stop all transfers": (
+        ("pause()", "8456cb59"),
+        ("setPaused(bool)", "16c38b3c"),
+        ("setTradingEnabled(bool)", "c2e5ec04"),
+        ("setTradingActive(bool)", "959bd6c2"),
+    ),
+    "change the tax": (
+        ("setTaxes(uint256,uint256)", "c647b20e"),
+        ("setTaxes(uint256,uint256,uint256)", "e9dae5ed"),
+        ("setTax(uint256)", "2e5bb6ff"),
+        ("setFee(uint256)", "69fe0e2d"),
+        ("setFee(uint256,uint256)", "52f7c988"),
+        ("setFees(uint256,uint256)", "0b78f9c0"),
+        ("setFees(uint256,uint256,uint256)", "cec10c11"),
+        ("updateFees(uint256,uint256)", "6db79437"),
+        ("updateFees(uint256,uint256,uint256)", "22429085"),
+        ("updateBuyFees(uint256,uint256,uint256)", "8095d564"),
+        ("updateSellFees(uint256,uint256,uint256)", "c17b5b8c"),
+        ("setBuyFee(uint256)", "0cc835a3"),
+        ("setSellFee(uint256)", "8b4cee08"),
+        ("setBuyTax(uint256)", "dc1052e2"),
+        ("setSellTax(uint256)", "8cd09d50"),
+    ),
+}
+"""What a token's owner may be able to do to its holders, by the functions that do it."""
+
 # Same address on nearly every EVM chain; its presence is checked, not assumed.
 MULTICALL3_ADDRESS = "0xca11bde05977b3631167028862be2a173976ca11"
 

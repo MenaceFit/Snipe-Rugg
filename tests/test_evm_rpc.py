@@ -11,6 +11,7 @@ from snipe_rugg.evm.rpc import (
     EvmRpc,
     EvmRpcError,
     NoUsableEndpoint,
+    _NodeError,
     classify_error,
     stated_limit,
 )
@@ -263,3 +264,62 @@ async def test_block_clock_clamps_to_the_chain() -> None:
     clock = BlockClock(_rpc(node))
     assert await clock.block_at(node.time_of(10_000)) == 1000
     assert await clock.block_at(0) == 1
+
+
+# -- a program that runs for days ----------------------------------------------------------
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    now = [1000.0]
+    monkeypatch.setattr(EvmRpc, "_now", staticmethod(lambda: now[0]))
+    return now
+
+
+async def test_a_node_that_was_down_is_tried_again_later(clock: list[float]) -> None:
+    node = FakeNode()
+    node.down = True
+    rpc = _rpc(node)
+    with pytest.raises(NoUsableEndpoint):
+        await rpc.block_number()
+    node.down = False
+    with pytest.raises(NoUsableEndpoint):  # not at every call: a dead node costs seconds each time
+        await rpc.block_number()
+    clock[0] += 3600
+    assert await rpc.block_number() == node.head
+    assert "ok" in rpc.describe_endpoints()
+
+
+async def test_a_node_that_refused_access_is_tried_again_later(clock: list[float]) -> None:
+    """Public gateways answer 403 to a burst of traffic, then forget about it."""
+    node, other = FakeNode(), FakeNode()
+    node.forbidden = True
+    rpc = _rpc(node, other)
+    for _ in range(3):
+        assert await rpc.block_number() == other.head
+    assert rpc.endpoints[0].disabled_reason == "HTTP 403"
+    node.forbidden, other.down = False, True
+    clock[0] += 3600
+    assert await rpc.block_number() == node.head
+
+
+async def test_a_node_of_another_chain_is_never_given_a_second_chance(clock: list[float]) -> None:
+    node = FakeNode(chain_id=1)
+    rpc = _rpc(node, chain_id=4663)
+    with pytest.raises(NoUsableEndpoint):
+        await rpc.block_number()
+    node.chain_id = 4663
+    clock[0] += 30 * 86_400
+    with pytest.raises(NoUsableEndpoint):
+        await rpc.block_number()
+
+
+async def test_ever_changing_error_messages_do_not_pile_up(clock: list[float]) -> None:
+    node = FakeNode()
+    rpc = _rpc(node)
+    await rpc.block_number()
+    for number in range(300):
+        rpc._note_failure(rpc.endpoints[0], EvmRpcError(f"request {number} failed"))
+        rpc._note_failure(rpc.endpoints[0], _NodeError(ErrorKind.OTHER, f"request {number} failed"))
+    assert len(rpc.stats.errors) <= 50
+    assert sum(rpc.stats.errors.values()) == 600

@@ -79,3 +79,17 @@ def test_aggregate3_round_trip_keeps_order_and_marks_failures() -> None:
     offsets = abi.encode_uint(64) + abi.encode_uint(64 + len(first) // 2)
     returned = "0x" + abi.encode_uint(32) + abi.encode_uint(2) + offsets + first + second
     assert abi.decode_aggregate3(returned, 2) == ["0x" + abi.encode_uint(18), None]
+
+
+def test_owner_powers_match_their_signature() -> None:
+    for functions in abi.OWNER_POWERS.values():
+        for signature, selector in functions:
+            assert selector == _keccak(signature)[2:10], signature
+
+
+@pytest.mark.parametrize(
+    ("slot", "name"),
+    [(abi.IMPLEMENTATION_SLOT, "eip1967.proxy.implementation"), (abi.BEACON_SLOT, "eip1967.proxy.beacon")],
+)
+def test_proxy_slots(slot: str, name: str) -> None:
+    assert int(slot, 16) == int(_keccak(name), 16) - 1
