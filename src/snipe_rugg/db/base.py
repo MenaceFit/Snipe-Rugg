@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy import event
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -28,11 +29,40 @@ class Base(DeclarativeBase):
     pass
 
 
-def create_engine(database_url: str, *, echo: bool = False, **kwargs: object) -> AsyncEngine:
-    engine = create_async_engine(database_url, echo=echo, **kwargs)  # type: ignore[arg-type]
+class DatabaseUnusable(Exception):
+    """Its message never repeats the address, which may hold a password."""
+
+
+_DRIVERS = {"postgres": "postgresql+asyncpg", "postgresql": "postgresql+asyncpg", "sqlite": "sqlite+aiosqlite"}
+
+
+def create_engine(database_url: str = "", *, echo: bool = False, **kwargs: object) -> AsyncEngine:
+    kind, separator, rest = (database_url or DEFAULT_SQLITE_URL).partition("://")
+    url = f"{_DRIVERS.get(kind, kind)}{separator}{rest}"
+    engine = create_async_engine(url, echo=echo, **kwargs)  # type: ignore[arg-type]
     if engine.dialect.name == "sqlite":
         event.listen(engine.sync_engine, "connect", _share_the_file)
     return engine
+
+
+@asynccontextmanager
+async def open_database(url: str = "") -> AsyncIterator[AsyncEngine]:
+    """With its tables ready. Without address: a file in the current folder."""
+    engine = None
+    try:
+        engine = create_engine(url)
+        await init_models(engine)
+    except (OSError, ImportError, SQLAlchemyError) as exc:
+        if engine is not None:
+            await engine.dispose()
+        raise DatabaseUnusable(
+            f"The database given by DATABASE_URL can't be used ({type(exc).__name__}). Leave DATABASE_URL empty "
+            "in the .env file to keep everything in a file of this folder instead."
+        ) from exc
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
 
 
 def _share_the_file(connection: Any, _record: object) -> None:

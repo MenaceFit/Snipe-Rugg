@@ -1,6 +1,8 @@
 """What became of the tokens alerted? The only measure of whether alerts are any good."""
 from __future__ import annotations
 
+import itertools
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -93,10 +95,14 @@ async def test_a_token_nobody_trades_any_more_kept_its_price() -> None:
     assert result.finished
 
 
+_numbers = itertools.count(1)
+
+
 def _done(kind: Kind, peak: float, day: float) -> tuple[Kind, FollowUp]:
-    pool = Pool("0x1", "0x1", "0x2", "0x3")
+    """Another token each time."""
+    token = addr(next(_numbers))
     return kind, FollowUp(
-        pool=pool, token="0x2", price=1.0, started=0, measured_block=0, peak=peak, last=day, marks={"1h": 1.5, "24h": day}
+        pool=Pool("0x1", "0x1", token, "0x3"), token=token, price=1.0, started=0, measured_block=0, peak=peak, last=day, marks={"1h": 1.5, "24h": day}
     )
 
 
@@ -106,13 +112,22 @@ def test_the_summary_tells_typical_results_not_only_the_best() -> None:
     )
     by_kind = {row.kind: row for row in rows}
     buys = by_kind[Kind.BUY]
-    assert buys.alerts == 3
+    assert buys.tokens == 3
     assert buys.median["24h"] == 0.5
     assert buys.best == 1.2
     assert buys.reached == {2: pytest.approx(1 / 3), 5: pytest.approx(1 / 3)}
     assert buys.lost_half == pytest.approx(2 / 3)
-    assert by_kind[Kind.CONVERGENCE].alerts == 1
+    assert by_kind[Kind.CONVERGENCE].tokens == 1
     assert by_kind[Kind.CONVERGENCE].reached == {2: 1.0, 5: 0.0}
+
+
+def test_a_token_told_about_several_times_is_one_result() -> None:
+    """Ten people buying the same runner is one good find, not ten."""
+    first, again = _done(Kind.BUY, 8.0, 4.0), _done(Kind.BUY, 2.0, 1.0)
+    again = (Kind.BUY, replace(again[1], token=first[1].token))
+    [row] = summarize([first, again, _done(Kind.BUY, 1.0, 0.1)])
+    assert row.tokens == 2
+    assert row.best == 4.5  # of 8 and 1: what followed the first alert
 
 
 def test_follow_ups_know_when_they_are_finished() -> None:

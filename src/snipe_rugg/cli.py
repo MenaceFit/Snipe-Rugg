@@ -14,7 +14,7 @@ from pathlib import Path
 
 from snipe_rugg.chains.registry import USER_CHAINS_FILE
 from snipe_rugg.config import Settings
-from snipe_rugg.db.base import DEFAULT_SQLITE_URL
+from snipe_rugg.db.base import DatabaseUnusable
 from snipe_rugg.doctor import examine
 from snipe_rugg.logging_setup import configure_logging
 from snipe_rugg.radar.alerts import Alert
@@ -118,7 +118,7 @@ def main(words: Sequence[str] | None = None) -> int:
         asyncio.run(_run(options, settings))
     except KeyboardInterrupt:
         print("Stopped.")
-    except (*REFUSALS, WebhookError) as exc:
+    except (*REFUSALS, WebhookError, DatabaseUnusable) as exc:
         print(explain(exc), file=sys.stderr)
         return 1
     return 0
@@ -137,7 +137,7 @@ async def _run(options: argparse.Namespace, settings: Settings) -> None:
         from snipe_rugg.bot_main import run  # a slow import, only useful here
 
         return await run()
-    async with Radar.open(settings.database_url or DEFAULT_SQLITE_URL, USER_CHAINS_FILE) as radar:
+    async with Radar.open(settings.database_url, USER_CHAINS_FILE) as radar:
         await options.action(Answers(radar, progress=_progress()), options)
 
 

@@ -69,9 +69,9 @@ async def test_wallets_are_judged_on_what_they_bought_afterwards() -> None:
     assert set(result.others.wallets) >= set(LUCKY[:4])
     assert SHARP not in result.others.wallets
     [chosen], [others] = result.chosen.results, result.others.results
-    assert (chosen.kind, chosen.alerts, chosen.reached) == (Kind.BUY, 4, {2: 1.0, 5: 1.0})
+    assert (chosen.kind, chosen.tokens, chosen.reached) == (Kind.BUY, 4, {2: 1.0, 5: 1.0})
     assert chosen.median["1h"] == pytest.approx(8, rel=0.05)
-    assert (others.alerts, others.reached) == (4, {2: 0.0, 5: 0.0})
+    assert (others.tokens, others.reached) == (4, {2: 0.0, 5: 0.0})
     assert others.lost_half == 1.0
 
 
@@ -131,6 +131,21 @@ async def test_whether_it_could_be_luck() -> None:
     better = await _validate(market, count=1)
     assert better.luck is not None
     assert better.luck < 0.2  # one wallet among nine: it can't be proved much further
+
+
+async def test_many_people_on_one_token_prove_as_much_as_one() -> None:
+    """Seen live: fifty wallets of one operator, all in the same runner."""
+    market = launch_market()
+    for number in range(3):
+        launch = Launch(market, number)
+        for i, wallet in enumerate(LUCKY):
+            launch.buy(wallet, minute=5 + i + number)
+        launch.buy(SHARP, minute=40)
+    runner = Next(market, 0, 6, 9)
+    for i, wallet in enumerate(LUCKY):
+        runner.buy(wallet, at=300 + 60 * i)
+    result = await _validate(market, count=9)
+    assert sum(r.tokens for r in result.chosen.results if r.kind is Kind.BUY) == 1
 
 
 async def test_nothing_bought_since_proves_nothing() -> None:

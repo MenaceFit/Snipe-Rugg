@@ -18,6 +18,7 @@ from functools import partial
 
 import discord
 import httpx
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from snipe_rugg.backtest.service import BacktestService
 from snipe_rugg.chains.network import Network
@@ -26,12 +27,7 @@ from snipe_rugg.config import Settings, get_settings, solana_request_rate
 from snipe_rugg.core.dedup import InMemoryDeduplicator
 from snipe_rugg.core.event_bus import EventBus
 from snipe_rugg.core.topics import TOPIC_NEW_TRADE
-from snipe_rugg.db.base import (
-    DEFAULT_SQLITE_URL,
-    create_engine,
-    create_session_factory,
-    init_models,
-)
+from snipe_rugg.db.base import create_session_factory, open_database
 from snipe_rugg.db.repository import WalletRepository
 from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.discord_bot.alert_sink import DiscordAlertSink
@@ -79,10 +75,11 @@ async def run() -> None:
     if not settings.discord_alert_channel_id:
         raise Refused("DISCORD_ALERT_CHANNEL_ID is missing from the .env file: the number of the channel to write in.")
 
-    engine = create_engine(settings.database_url or DEFAULT_SQLITE_URL)
-    await init_models(engine)
-    session_factory = create_session_factory(engine)
+    async with open_database(settings.database_url) as engine, Network() as network:
+        await _run(settings, settings.discord_alert_channel_id, create_session_factory(engine), network)
 
+
+async def _run(settings: Settings, channel_id: int, session_factory: async_sessionmaker[AsyncSession], network: Network) -> None:
     providers: list[StreamingProvider] = [SolanaWebSocketProvider(settings.solana_rpc_ws)]
     if settings.helius_api_key:
         providers.append(HeliusWebSocketProvider(settings.helius_api_key))
@@ -93,7 +90,6 @@ async def run() -> None:
     pipeline = IngestionPipeline(deduplicator=InMemoryDeduplicator(), event_bus=bus)
     gap_recovery = GapRecoveryService(rpc, pipeline)
 
-    network = Network()
     radar = Radar(network, Registry.load(USER_CHAINS_FILE), RadarStore(session_factory), chains_file=USER_CHAINS_FILE)
 
     dev_monitor = DevMonitorService(session_factory)
@@ -115,7 +111,7 @@ async def run() -> None:
         radar=Answers(radar, progress=_note),
         background=lambda: keep_going(_radar_work(radar, alert_sink, settings)),
     )
-    alert_sink = DiscordAlertSink(bot, channel_id=settings.discord_alert_channel_id)
+    alert_sink = DiscordAlertSink(bot, channel_id=channel_id)
     wallet_tracker = WalletTracker(
         rpc=rpc,
         provider=manager,
@@ -175,8 +171,6 @@ async def run() -> None:
         await manager.stop()
         await rpc.stop()
         await dexscreener_client.aclose()
-        await network.aclose()
-        await engine.dispose()
 
 
 async def _first_contact(rpc: SolanaRpcHttpClient, gap_recovery: GapRecoveryService, wallets: list[str]) -> None:

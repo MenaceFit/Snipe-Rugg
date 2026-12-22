@@ -5,12 +5,19 @@ import logging
 import math
 import statistics
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from snipe_rugg.evm.blocks import BlockClock
 from snipe_rugg.evm.rpc import EvmRpc, EvmRpcError
-from snipe_rugg.radar.clusters import Cluster, find_clusters, insider_reasons, is_person
+from snipe_rugg.radar.clusters import (
+    Cluster,
+    find_clusters,
+    insider_reasons,
+    is_person,
+    look_alikes,
+)
 from snipe_rugg.radar.runners import Hunt, hunt_runners
 from snipe_rugg.radar.score import Hit, Score, collect_hits, score_wallet
 from snipe_rugg.radar.settings import RadarSettings
@@ -20,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 BOT, INSIDER, SIDE_WALLET, SNIPER = "BOT-LIKE", "POSSIBLE INSIDER", "POSSIBLE SIDE WALLET", "SNIPER"
 _SNIPER_SECONDS = 5
+_READ_PER_TEAM = 3
 
 
 @dataclass(slots=True)
@@ -76,23 +84,38 @@ async def scan_chain(
     hits = scan.hits = collect_hits(hunt, settings)
     if hits:
         report(f"{len(hunt.runners)} runners, {len(hits)} early buyers; reading the best ones' full records")
-        wallets = await people_among(rpc, scan, _by_promise(hits, past_hits or {}), settings.max_wallets)
+        teams = look_alikes({wallet: {hit.runner.token.address for hit in own} for wallet, own in hits.items()})
+        wallets = await people_among(rpc, scan, _by_promise(hits, past_hits or {}, teams), settings.max_wallets)
         ledger = await _ledger(rpc, scan, wallets)
         report("looking for links between them")
-        scan.clusters = await find_clusters(rpc, hunt, wallets, ledger.transfers)
+        scan.clusters = await find_clusters(rpc, hunt, wallets, ledger.transfers, teams)
         scan.wallets = _rank(scan, hits, wallets, ledger)
     scan.requests = rpc.stats.requests - requests
     scan.seconds = time.monotonic() - started
     return scan
 
 
-def _by_promise(hits: dict[str, list[Hit]], past_hits: Mapping[str, int]) -> list[str]:
-    """Most runners first; then whoever left the most room to those behind."""
+def _by_promise(
+    hits: dict[str, list[Hit]], past_hits: Mapping[str, int], teams: Sequence[Sequence[str]]
+) -> list[str]:
+    """Most runners first; then whoever left the most room to those behind. A few
+    wallets of a team tell enough about it, and leave their place to other people."""
     def promise(wallet: str) -> tuple[int, float]:
         own = hits[wallet]
         return len(own) + past_hits.get(wallet, 0), sum(math.log2(max(1.0, h.copy_multiple)) for h in own)
 
-    return sorted(hits, key=promise, reverse=True)
+    ranked = sorted(hits, key=promise, reverse=True)
+    team_of = {wallet: number for number, team in enumerate(teams) for wallet in team}
+    seen: Counter[int] = Counter()
+    kept = []
+    for wallet in ranked:
+        team = team_of.get(wallet)
+        if team is not None:
+            seen[team] += 1
+            if seen[team] > _READ_PER_TEAM:
+                continue
+        kept.append(wallet)
+    return kept
 
 
 async def people_among(rpc: EvmRpc, scan: Scan, wallets: Sequence[str], wanted: int) -> list[str]:

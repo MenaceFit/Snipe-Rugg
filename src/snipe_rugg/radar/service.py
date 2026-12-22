@@ -15,7 +15,7 @@ from snipe_rugg.chains.footprint import Footprint, find_footprint
 from snipe_rugg.chains.models import Chain
 from snipe_rugg.chains.network import Network
 from snipe_rugg.chains.registry import Registry, UnknownChain
-from snipe_rugg.db.base import create_engine, create_session_factory, init_models
+from snipe_rugg.db.base import create_session_factory, open_database
 from snipe_rugg.evm.blocks import BlockClock
 from snipe_rugg.evm.rpc import EvmRpc, EvmRpcError
 from snipe_rugg.evm.tokens import describe_tokens
@@ -64,13 +64,8 @@ class Radar:
     async def open(cls, database_url: str, chains_file: Path) -> AsyncIterator[Self]:
         """Ready to use, with its database created if need be."""
         registry = Registry.load(chains_file)
-        engine = create_engine(database_url)
-        try:
-            await init_models(engine)
-            async with Network() as network:
-                yield cls(network, registry, RadarStore(create_session_factory(engine)), chains_file=chains_file)
-        finally:
-            await engine.dispose()
+        async with open_database(database_url) as engine, Network() as network:
+            yield cls(network, registry, RadarStore(create_session_factory(engine)), chains_file=chains_file)
 
     # -- chains -------------------------------------------------------------------
 

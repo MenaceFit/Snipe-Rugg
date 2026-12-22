@@ -43,8 +43,10 @@ _ROWS_AT_ONCE = 500
 _WALLETS_GRADED = 500
 _MANUAL, _AUTO = "manual", "auto"
 _FINDS_TO_BE_FOLLOWED = 2
-_MAX_LINKED = 10
+_MAX_LINKED = 200
 """Wallets of one person followed together, at most."""
+_MAX_FOLLOWED = 1000
+"""Nodes accept this many wallets in one question (26 chains tried in December 2026)."""
 
 
 class NotAWallet(ValueError):
@@ -363,7 +365,7 @@ class RadarStore:
         chosen: list[str] = []
         covered: dict[str, None] = {}
         for report in await self.best_wallets(limit=_WALLETS_GRADED):
-            if len(chosen) >= count:
+            if len(chosen) >= count or len(covered) >= _MAX_FOLLOWED:
                 break
             if report.discoveries >= _FINDS_TO_BE_FOLLOWED and not report.too_busy and report.wallet not in covered:
                 chosen.append(report.wallet)

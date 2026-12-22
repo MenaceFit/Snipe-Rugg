@@ -21,7 +21,15 @@ from snipe_rugg.evm.rpc import EvmRpc
 from snipe_rugg.radar.desk import HOUR, Desk, Kind
 from snipe_rugg.radar.early import swaps_of
 from snipe_rugg.radar.money import appraise
-from snipe_rugg.radar.outcomes import MARKS, FollowUp, Results, begin, carry_on, summarize
+from snipe_rugg.radar.outcomes import (
+    MARKS,
+    FollowUp,
+    Results,
+    begin,
+    carry_on,
+    once_per_token,
+    summarize,
+)
 from snipe_rugg.radar.pools import PoolBook
 from snipe_rugg.radar.scan import BOT, Scan, people_among, scan_chain
 from snipe_rugg.radar.settings import RadarSettings
@@ -192,5 +200,6 @@ def _luck(
 
 
 def _climb(signals: Signals) -> float:
-    """How high prices went after the alerts, typically, in doublings."""
-    return statistics.fmean(math.log2(follow_up.peak) for _, follow_up in signals) if signals else 0.0
+    """How high the tokens went after the alerts, typically, in doublings."""
+    tokens = once_per_token(follow_up for _, follow_up in signals)
+    return statistics.fmean(math.log2(token.peak) for token in tokens) if tokens else 0.0

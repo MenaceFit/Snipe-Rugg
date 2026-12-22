@@ -245,6 +245,19 @@ async def test_one_find_is_not_enough_to_be_followed(store: RadarStore) -> None:
     assert await store.follow_best(5) == [LUCKY]
 
 
+async def test_a_whole_team_is_followed_as_one_person(store: RadarStore) -> None:
+    """Which of its wallets will buy the next token first can't be known."""
+    market = launch_market()
+    team = [addr(0x5000 + i) for i in range(14)]
+    for number in range(8):
+        launch = Launch(market, number)
+        for i, wallet in enumerate(team if number < 4 else []):
+            launch.buy(wallet, minute=5 + 5 * i, spend=0.02)
+    await store.save_scan(INK, await _scan(market))
+    assert len(await store.follow_best(5)) == 1
+    assert {f.wallet for f in await store.followed()} == set(team)
+
+
 async def test_several_tokens_of_one_creator_are_one_find(store: RadarStore) -> None:
     """Being told early by somebody who launches tokens isn't finding them."""
     market = launch_market()

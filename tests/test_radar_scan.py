@@ -1,6 +1,8 @@
 """From a chain nobody described to a ranked list of wallets worth following."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from snipe_rugg.evm.blocks import BlockClock
@@ -151,6 +153,27 @@ async def test_a_whole_team_is_described_in_one_line_per_clue() -> None:
     [reason] = cluster.reasons
     assert "same second" in reason
     assert all(f"RUN{n}" in reason for n in range(4))
+
+
+async def test_a_swarm_is_one_entry_and_leaves_room_for_others() -> None:
+    """Seen live: 89 throwaway wallets buying the same four tokens for $15 each, one a minute."""
+    market = _market()
+    swarm = [addr(0x5000 + i) for i in range(9)]
+    for number in range(8):
+        launch = Launch(market, number)
+        if number < 4:
+            for i, wallet in enumerate(swarm):
+                launch.buy(wallet, minute=5 + 7 * i, spend=0.02)
+        if number > 5:
+            launch.buy(SHARP, minute=20)
+    scan = await _scan(market, replace(SETTINGS, max_wallets=6))
+    [cluster] = scan.clusters
+    assert set(cluster.wallets) == set(swarm)
+    [reason] = cluster.reasons
+    assert "9 wallets early on the same tokens" in reason
+    assert "RUN0" in reason
+    assert SHARP in {entry.wallet for entry in scan.wallets}
+    assert len({entry.wallet for entry in scan.wallets} & set(swarm)) == 3
 
 
 async def test_wallets_exchanging_money_belong_together() -> None:

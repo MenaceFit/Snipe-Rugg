@@ -22,7 +22,7 @@ from snipe_rugg.radar.validate import Validation
 
 _SYMBOL_WIDTH = 16
 _CONVINCING = 0.05
-_MANY_ALERTS = 20
+_MANY_TOKENS = 20
 """Below this many, a median or a share says more about luck than about the alerts."""
 _PARTS = {
     "repeat": "several finds", "precision": "buys few others", "wins": "win rate", "profit": "profit", "copy": "easy to copy"
@@ -258,23 +258,24 @@ def outcomes(results: Sequence[Results]) -> str:
     lines = [
         _results("alert", [(_KINDS[r.kind] if r.kind else "all", r) for r in results]),
         "",
-        "Prices against the one when the alert was sent: the median alert at each moment, the best price it reached,",
-        "then the share of alerts that reached x2 and x5, and that are now worth half or less. Fees and slippage not included.",
+        "Prices against the one when the first alert about a token was sent: the median token at each moment, the best",
+        "price it reached, then the share of tokens that reached x2 and x5, and of those now worth half or less.",
+        "Fees and slippage not included.",
     ]
-    if any(r.alerts < _MANY_ALERTS for r in results):
-        lines.append(f"Under {_MANY_ALERTS} alerts of a kind there are too few to conclude anything.")
+    if any(r.tokens < _MANY_TOKENS for r in results):
+        lines.append(f"Under {_MANY_TOKENS} tokens in a line, there are too few to conclude anything.")
     return "\n".join(lines)
 
 
 def _results(what: str, rows: Sequence[tuple[str, Results]]) -> str:
     cells = [
         (
-            name, r.alerts, *(multiple(r.median[mark]) if mark in r.median else "-" for mark in MARKS), multiple(r.best),
+            name, r.tokens, *(multiple(r.median[mark]) if mark in r.median else "-" for mark in MARKS), multiple(r.best),
             *(f"{share:.0%}" for share in r.reached.values()), f"{r.lost_half:.0%}",
         )
         for name, r in rows
     ]
-    return table([what, "count", *(f"after {mark}" for mark in MARKS), "best", "to x2", "to x5", "lost half"], cells, right=range(1, 10))
+    return table([what, "tokens", *(f"after {mark}" for mark in MARKS), "best", "to x2", "to x5", "lost half"], cells, right=range(1, 10))
 
 
 def validation(chain: Chain, result: Validation) -> str:
@@ -293,16 +294,18 @@ def validation(chain: Chain, result: Validation) -> str:
     ]
     if not result.chosen.signals:
         return "\n".join([*lines[:1], "The chosen ones bought nothing that could be followed since: it proves nothing either way."])
-    lines.append(_results("wallets", [(name, results_of(None, [f for _, f in g.signals])) for name, g in groups if g.signals]))
+    results = {name: results_of(None, [f for _, f in group.signals]) for name, group in groups if group.signals}
+    lines.append(_results("wallets", list(results.items())))
     agreed = [f for kind, f in result.chosen.signals if kind is Kind.CONVERGENCE]
     if agreed:
-        lines.append(f"Of the chosen ones' purchases, {len(agreed)} were several people agreeing: {_in_short(results_of(None, agreed))}.")
+        together = results_of(None, agreed)
+        lines.append(f"Of these tokens, {together.tokens} had several of the chosen people in: {_in_short(together)}.")
     lines.append("")
-    if len(result.chosen.signals) < _MANY_ALERTS:
-        lines.append(f"{count(len(result.chosen.signals), 'purchase')}: too few to conclude anything.")
-    elif result.luck is not None:
-        verdict = "unlikely to be luck" if result.luck <= _CONVINCING else "it proves nothing"
-        lines.append(f"As many of them drawn at random do as well {result.luck:.0%} of the time: {verdict}.")
+    if result.luck is not None:
+        convincing = "unlikely to be luck" if result.luck <= _CONVINCING else "it proves nothing"
+        lines.append(f"As many people drawn at random do as well {result.luck:.0%} of the time: {convincing}.")
+    if results["chosen"].tokens < _MANY_TOKENS:
+        lines.append(f"{count(results['chosen'].tokens, 'token')}: too few to conclude anything on this alone.")
     if result.unmeasured:
         lines.append(f"{count(result.unmeasured, 'purchase')} could not be followed, too recent or in a pool nobody else used.")
     return "\n".join([*lines, "Fees and slippage are not included; one period says little about the next."])

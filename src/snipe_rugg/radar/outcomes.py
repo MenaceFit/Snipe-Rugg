@@ -105,7 +105,7 @@ def _sustained(ratios: Sequence[float]) -> float:
 class Results:
     kind: Kind | None
     """None: alerts of every kind."""
-    alerts: int
+    tokens: int
     median: dict[str, float]
     """Typical price at each mark, over the alert's."""
     best: float
@@ -116,12 +116,21 @@ class Results:
     """Share whose latest price is at most half of the alert's."""
 
 
-def results_of(kind: Kind | None, follow_ups: Sequence[FollowUp]) -> Results:
+def once_per_token(follow_ups: Iterable[FollowUp]) -> list[FollowUp]:
+    """From the first alert about each: ten people on one runner are one good find, not ten."""
+    first: dict[str, FollowUp] = {}
+    for follow_up in follow_ups:
+        first.setdefault(follow_up.token, follow_up)
+    return list(first.values())
+
+
+def results_of(kind: Kind | None, alerts: Iterable[FollowUp]) -> Results:
+    follow_ups = once_per_token(alerts)
     share = 1 / len(follow_ups)
     seen = {name: [f.marks[name] for f in follow_ups if name in f.marks] for name in MARKS}
     return Results(
         kind=kind,
-        alerts=len(follow_ups),
+        tokens=len(follow_ups),
         median={name: statistics.median(ratios) for name, ratios in seen.items() if ratios},
         best=statistics.median(f.peak for f in follow_ups),
         reached={factor: share * sum(f.peak >= factor for f in follow_ups) for factor in _FACTORS},

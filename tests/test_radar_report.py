@@ -175,8 +175,12 @@ def test_a_wallet_never_met_is_still_located() -> None:
     assert "no transaction" in report.stranger([])
 
 
-def _follow_up(peak: float, last: float) -> FollowUp:
-    return FollowUp(Pool("0x1", "0x1", "0x2", "0x3"), "0x2", 1.0, 0, 0, last, peak, {"1h": last})
+def _follow_ups(number: int, peak: float, last: float) -> list[tuple[Kind, FollowUp]]:
+    """As many different tokens, bought once each."""
+    return [
+        (Kind.BUY, FollowUp(Pool("0x1", "0x1", addr(i), "0x3"), addr(i), 1.0, 0, 0, last, peak, {"1h": last}))
+        for i in range(1, number + 1)
+    ]
 
 
 async def test_whether_following_works() -> None:
@@ -187,8 +191,8 @@ async def test_whether_following_works() -> None:
     cut = int(NOW.timestamp())
     result = Validation(
         scan, cut, cut + 36 * 3600,
-        chosen=Group([SHARP, TWIN], [(Kind.BUY, _follow_up(6, 3))] * 30),
-        others=Group([LUCKY], [(Kind.BUY, _follow_up(1.2, 0.3))] * 40),
+        chosen=Group([SHARP, TWIN], _follow_ups(30, 6, 3)),
+        others=Group([LUCKY], _follow_ups(40, 1.2, 0.3)),
         luck=0.02, unmeasured=3,
     )
     text = report.validation(INK, result)
@@ -204,4 +208,5 @@ async def test_whether_following_works() -> None:
     assert "proves nothing" in report.validation(INK, replace(result, luck=0.4))
     assert "bought nothing" in report.validation(INK, replace(result, chosen=Group([SHARP]), luck=None))
     assert "No runner" in report.validation(INK, replace(result, chosen=Group(), others=Group(), luck=None))
-    assert "too few" in report.validation(INK, replace(result, chosen=Group([SHARP], result.chosen.signals[:4])))
+    for few in (result.chosen.signals[:4], result.chosen.signals[:1] * 30):  # thirty purchases of one token are one result
+        assert "too few" in report.validation(INK, replace(result, chosen=Group([SHARP], few)))
