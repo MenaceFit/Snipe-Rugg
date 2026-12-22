@@ -83,3 +83,13 @@ def test_creator_is_never_flagged_against_itself_for_creator_based_signals():
         if s.wallet == CREATOR and s.kind in (InsiderSignalKind.DIRECTLY_FUNDED_BY_CREATOR, InsiderSignalKind.SHARED_FUNDER_WITH_CREATOR)
     ]
     assert creator_signals == []
+
+
+def test_tokens_bought_by_one_wallet_for_another_link_the_two():
+    signals = detect_insider_signals(
+        build_funding_graph({ALICE: set()}), top_traders=[ALICE], creator=None, deliveries={ALICE: {BOB}}
+    )
+    [signal] = signals
+    assert signal.kind is InsiderSignalKind.BUYS_FOR_ANOTHER_WALLET
+    assert signal.label == "POSSIBLE SIDE WALLET"
+    assert signal.related_wallets == [BOB]

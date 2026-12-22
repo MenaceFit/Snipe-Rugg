@@ -18,6 +18,7 @@ nobody has tracked before.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
 
 import networkx as nx
@@ -32,6 +33,7 @@ class InsiderSignalKind(StrEnum):
     DIRECTLY_FUNDED_BY_CREATOR = "DIRECTLY_FUNDED_BY_CREATOR"
     SHARED_FUNDER_WITH_CREATOR = "SHARED_FUNDER_WITH_CREATOR"
     WALLET_CLUSTER = "WALLET_CLUSTER"
+    BUYS_FOR_ANOTHER_WALLET = "BUYS_FOR_ANOTHER_WALLET"
 
 
 class InsiderSignal(BaseModel):
@@ -59,9 +61,28 @@ def build_funding_graph(wallet_funders: dict[str, set[str]]) -> nx.MultiDiGraph:
 
 
 def detect_insider_signals(
-    graph: nx.MultiDiGraph, *, top_traders: list[str], creator: str | None
+    graph: nx.MultiDiGraph,
+    *,
+    top_traders: list[str],
+    creator: str | None,
+    deliveries: Mapping[str, set[str]] | None = None,
 ) -> list[InsiderSignal]:
+    """`deliveries`: wallet that paid for a buy -> the wallets its tokens went to."""
     signals: list[InsiderSignal] = []
+
+    for wallet in top_traders:
+        receivers = sorted((deliveries or {}).get(wallet, ()))
+        if receivers:
+            signals.append(
+                InsiderSignal(
+                    wallet=wallet,
+                    kind=InsiderSignalKind.BUYS_FOR_ANOTHER_WALLET,
+                    severity=Severity.MEDIUM,
+                    label="POSSIBLE SIDE WALLET",
+                    description=f"Paid for buys whose tokens were delivered to {len(receivers)} other wallet(s)",
+                    related_wallets=receivers,
+                )
+            )
 
     if creator is not None:
         for wallet in top_traders:

@@ -29,7 +29,6 @@ from snipe_rugg.db.models import (
 from snipe_rugg.decoder.models import NormalizedActivity, NormalizedTrade
 from snipe_rugg.launchpad.models import LaunchEvent, LaunchpadStatus
 
-
 MAX_AUTOMATIC_WALLETS = 100
 
 

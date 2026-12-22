@@ -154,3 +154,34 @@ async def test_analyze_mint_wires_backfill_stats_and_creator_resolution_together
     # no observed funding relationship in these fixtures -> no false-positive signal
     assert report.insider_signals == []
     assert "not a complete all-time history" in report.window_note
+
+
+async def test_the_creator_is_read_from_the_mints_oldest_transactions_only(session_factory):
+    create_tx = load_fixture("tx_token_create.json")
+    create_sig = create_tx["transaction"]["signatures"][0]
+
+    class CountingRpc(FakeRpc):
+        fetched: list = []
+
+        async def get_transaction(self, signature, **kwargs):
+            self.fetched.append(signature)
+            return await super().get_transaction(signature)
+
+    history = [_sig_entry(f"trade-{n}") for n in range(400)] + [_sig_entry(create_sig)]
+    rpc = CountingRpc(signatures_by_address={CREATED_MINT: history}, tx_by_signature={create_sig: create_tx})
+    service = TraderAnalysisService(rpc=rpc, session_factory=session_factory)
+
+    assert await service._resolve_creator(CREATED_MINT) == (CREATOR, "detected")
+    assert len(rpc.fetched) <= 10
+
+
+async def test_a_shared_exchange_is_not_mistaken_for_a_shared_owner(session_factory):
+    """Two traders who both withdrew from the same exchange are strangers."""
+    funders = {"Alice": {"Exchange"}, "Bob": {"Exchange", "Friend"}, "Carol": {"Friend"}}
+    service = TraderAnalysisService(rpc=None, session_factory=session_factory)  # type: ignore[arg-type]
+
+    async def hub(rpc, address):
+        return address == "Exchange"
+
+    kept = await service._without_hubs(funders, is_hub=hub)
+    assert kept == {"Alice": set(), "Bob": {"Friend"}, "Carol": {"Friend"}}

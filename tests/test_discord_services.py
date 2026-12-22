@@ -52,20 +52,20 @@ def provider():
 async def test_add_wallet_persists_and_subscribes(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
 
-    reply = await service.add_wallet("Wallet111", "DEV_ORANGE")
+    reply = await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj", "DEV_ORANGE")
 
     assert "✅" in reply
     assert "DEV_ORANGE" in reply
     assert provider.calls == [
-        ("subscribe_logs", (), {"mentions": ["Wallet111"], "commitment": "confirmed", "key": wallet_subscription_key("Wallet111")})
+        ("subscribe_logs", (), {"mentions": ["7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj"], "commitment": "confirmed", "key": wallet_subscription_key("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")})
     ]
 
 
 async def test_add_duplicate_wallet_is_a_friendly_message(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
-    await service.add_wallet("Wallet111")
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
-    reply = await service.add_wallet("Wallet111")
+    reply = await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
     assert "already tracked" in reply
     assert len(provider.calls) == 1  # no second subscribe attempt
@@ -73,12 +73,12 @@ async def test_add_duplicate_wallet_is_a_friendly_message(session_factory, provi
 
 async def test_remove_wallet_unsubscribes(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
-    await service.add_wallet("Wallet111")
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
-    reply = await service.remove_wallet("Wallet111")
+    reply = await service.remove_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
     assert "✅" in reply
-    assert provider.calls[-1] == ("unsubscribe", (wallet_subscription_key("Wallet111"),), {})
+    assert provider.calls[-1] == ("unsubscribe", (wallet_subscription_key("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj"),), {})
 
 
 async def test_remove_unknown_wallet_is_a_friendly_message(session_factory, provider):
@@ -89,20 +89,20 @@ async def test_remove_unknown_wallet_is_a_friendly_message(session_factory, prov
 
 async def test_pause_unsubscribes_and_resume_resubscribes(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
-    await service.add_wallet("Wallet111")
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
-    await service.pause_wallet("Wallet111")
+    await service.pause_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     assert provider.calls[-1][0] == "unsubscribe"
 
-    await service.resume_wallet("Wallet111")
+    await service.resume_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     assert provider.calls[-1][0] == "subscribe_logs"
 
 
 async def test_list_wallets_shows_status_markers(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
-    await service.add_wallet("Wallet111", "DEV_ORANGE")
-    await service.add_wallet("Wallet222", "DEV_BLUE")
-    await service.pause_wallet("Wallet222")
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj", "DEV_ORANGE")
+    await service.add_wallet("8iAmRXPWFEWagUuxhxdp4v5BaQcYiAFncojjXZHRochJ", "DEV_BLUE")
+    await service.pause_wallet("8iAmRXPWFEWagUuxhxdp4v5BaQcYiAFncojjXZHRochJ")
 
     reply = await service.list_wallets()
 
@@ -112,9 +112,9 @@ async def test_list_wallets_shows_status_markers(session_factory, provider):
 
 async def test_wallet_info_reports_status(session_factory, provider):
     service = WalletCommandService(session_factory=session_factory, provider=provider)
-    await service.add_wallet("Wallet111", "DEV_ORANGE")
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj", "DEV_ORANGE")
 
-    reply = await service.wallet_info("Wallet111")
+    reply = await service.wallet_info("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
     assert "DEV_ORANGE" in reply
     assert "ACTIVE" in reply
@@ -123,12 +123,12 @@ async def test_wallet_info_reports_status(session_factory, provider):
 async def test_watchlist_create_and_add_wallet(session_factory, provider):
     wallet_service = WalletCommandService(session_factory=session_factory, provider=provider)
     watchlist_service = WatchlistCommandService(session_factory=session_factory)
-    await wallet_service.add_wallet("Wallet111", "DEV_ORANGE")
+    await wallet_service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj", "DEV_ORANGE")
 
     create_reply = await watchlist_service.create_watchlist("RUGGERS")
     assert "✅" in create_reply
 
-    add_reply = await watchlist_service.add_wallet("RUGGERS", "Wallet111")
+    add_reply = await watchlist_service.add_wallet("RUGGERS", "7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     assert "✅" in add_reply
 
     listing = await watchlist_service.list_watchlist("RUGGERS")
@@ -138,9 +138,9 @@ async def test_watchlist_create_and_add_wallet(session_factory, provider):
 async def test_watchlist_add_wallet_to_unknown_watchlist(session_factory, provider):
     wallet_service = WalletCommandService(session_factory=session_factory, provider=provider)
     watchlist_service = WatchlistCommandService(session_factory=session_factory)
-    await wallet_service.add_wallet("Wallet111")
+    await wallet_service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
 
-    reply = await watchlist_service.add_wallet("NOPE", "Wallet111")
+    reply = await watchlist_service.add_wallet("NOPE", "7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     assert "does not exist" in reply
 
 
@@ -148,7 +148,7 @@ async def test_watchlist_add_unknown_wallet(session_factory):
     watchlist_service = WatchlistCommandService(session_factory=session_factory)
     await watchlist_service.create_watchlist("RUGGERS")
 
-    reply = await watchlist_service.add_wallet("RUGGERS", "GhostWallet111")
+    reply = await watchlist_service.add_wallet("RUGGERS", "9C4nRvhhVquCKATjDCx5FKvNS9PNgNqgyWy9AcoDjYv5")
     assert "not tracked yet" in reply
 
 
@@ -168,17 +168,17 @@ async def test_graph_command_reports_no_funding_for_isolated_wallet(session_fact
 async def test_graph_command_lists_funder_in_text_summary(session_factory):
     async with session_factory() as session:
         repo = WalletRepository(session)
-        await repo.add_wallet("Wallet111")
+        await repo.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
         await repo.record_activity(
             NormalizedActivity(
-                wallet="Wallet111", event_type=EventType.TRANSFER, mint="SOL", amount=Decimal(1),
+                wallet="7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj", event_type=EventType.TRANSFER, mint="SOL", amount=Decimal(1),
                 counterparty="FunderWallet111", slot=1, block_time=None, signature="sig-funded",
             )
         )
         await session.commit()
 
     service = GraphCommandService(graph_service=GraphService(session_factory))
-    text, png_bytes = await service.graph("Wallet111")
+    text, png_bytes = await service.graph("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     assert "Funded by: FunderWallet111" in text
     assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
 
@@ -377,9 +377,9 @@ async def test_traders_reports_when_no_trades_observed():
 
 
 async def test_traders_formats_leaderboard_and_insider_signals():
-    stats = _trader_stats(wallet="Wallet111")
+    stats = _trader_stats(wallet="7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
     signal = InsiderSignal(
-        wallet="Wallet111",
+        wallet="7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj",
         kind=InsiderSignalKind.DIRECTLY_FUNDED_BY_CREATOR,
         severity=Severity.HIGH,
         label="POSSIBLE INSIDER",
@@ -394,9 +394,30 @@ async def test_traders_formats_leaderboard_and_insider_signals():
 
     reply = await service.traders("Mint111")
 
-    assert "Wallet111" in reply
+    assert "7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj" in reply
     assert "Creator111" in reply
     assert "win rate: 100%" in reply
     assert "POSSIBLE INSIDER" in reply
     assert "Received SOL directly from the token's creator" in reply
     assert "not a complete all-time history" in reply
+
+
+async def test_a_mistyped_wallet_address_is_refused_instead_of_silently_never_alerting(session_factory):
+    provider = FakeStreamingProvider()
+    service = WalletCommandService(session_factory=session_factory, provider=provider)
+    reply = await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVd0")
+    assert "isn't a Solana address" in reply
+    assert provider.calls == []
+
+
+async def test_a_wallet_added_live_gets_a_starting_point_for_gap_recovery(session_factory):
+    noted = []
+
+    async def note(address):
+        noted.append(address)
+
+    service = WalletCommandService(
+        session_factory=session_factory, provider=FakeStreamingProvider(), on_wallet_streamed=note
+    )
+    await service.add_wallet("7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj")
+    assert noted == ["7ciiS6jxZh7kb6MVvmTMjwXWd59XT9jXLUdF3Z3PfVdj"]

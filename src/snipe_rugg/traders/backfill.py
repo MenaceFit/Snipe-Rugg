@@ -10,8 +10,7 @@ wallets nobody added yet by watching a *token* instead of a *wallet*.
 Bounded, not "all time": per the scope agreed for this feature, this
 fetches at most `limit` recent signatures per address (not a full historical
 backfill) via `getSignaturesForAddress`, then decodes each transaction
-concurrently (bounded by the RPC client's own concurrency semaphore — see
-providers/rpc_http.py). A wallet's true all-time history is not computed
+concurrently (paced by the RPC client itself — see providers/rpc_http.py). A wallet's true all-time history is not computed
 anywhere in this codebase; every report built from this data says "over the
 last N observed transactions," never "all-time."
 """
@@ -29,7 +28,9 @@ from snipe_rugg.providers.base import TransactionProvider
 logger = logging.getLogger(__name__)
 
 DEFAULT_MINT_BACKFILL_LIMIT = 300
-DEFAULT_WALLET_FUNDER_BACKFILL_LIMIT = 50
+FIRST_TRANSACTIONS = 12  # enough to cover how a wallet was first funded
+SIGNATURE_PAGE = 1000  # the most one getSignaturesForAddress call returns
+HUB_WINDOW_SECONDS = 24 * 3600
 
 
 async def fetch_transactions(rpc: TransactionProvider, signatures: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -49,12 +50,14 @@ async def fetch_transactions(rpc: TransactionProvider, signatures: list[dict[str
 async def backfill_mint_trades(
     rpc: TransactionProvider, mint: str, *, limit: int = DEFAULT_MINT_BACKFILL_LIMIT
 ) -> list[NormalizedTrade]:
-    """Every BUY/SELL trade touching `mint` within the last `limit` signatures
-    observed for its own mint account, attributed to each transaction's own
-    signer — this is what makes "top traders of a token nobody explicitly
-    tracks" possible at all."""
+    """Every trade of `mint` within the last `limit` signatures observed for its
+    own mint account, attributed to each transaction's own signer, oldest first —
+    this is what makes "top traders of a token nobody explicitly tracks" possible
+    at all."""
     signatures = await rpc.get_signatures_for_address(mint, limit=limit)
-    raw_transactions = await fetch_transactions(rpc, signatures)
+    # Newest first as received, also within one slot; the order matters because a
+    # sell can only be priced against buys that came before it.
+    raw_transactions = await fetch_transactions(rpc, signatures[::-1])
 
     decoder = TransactionDecoder()
     trades: list[NormalizedTrade] = []
@@ -62,20 +65,28 @@ async def backfill_mint_trades(
         decoded = decoder.decode(raw)
         if decoded.signer is None:
             continue
-        for event in classify(decoded, decoded.signer):
+        for event in classify(decoded, decoded.signer, focus_mint=mint):
             if isinstance(event, NormalizedTrade) and mint in (event.token_in, event.token_out):
                 trades.append(event)
     return trades
 
 
+async def is_hub(rpc: TransactionProvider, address: str) -> bool:
+    """An exchange or service wallet: at least a full page of transactions within
+    a day. Sharing one says nothing about two wallets having the same owner."""
+    signatures = await rpc.get_signatures_for_address(address, limit=SIGNATURE_PAGE)
+    times = [entry["blockTime"] for entry in signatures if entry.get("blockTime")]
+    return len(signatures) >= SIGNATURE_PAGE and bool(times) and max(times) - min(times) < HUB_WINDOW_SECONDS
+
+
 async def backfill_wallet_funders(
-    rpc: TransactionProvider, wallet: str, *, limit: int = DEFAULT_WALLET_FUNDER_BACKFILL_LIMIT
+    rpc: TransactionProvider, wallet: str, *, first: int = FIRST_TRANSACTIONS
 ) -> set[str]:
-    """Addresses observed sending SOL to `wallet` within its last `limit`
-    signatures — the "who funded this wallet" signal traders/insiders.py
-    correlates against a token's creator and against other top traders."""
-    signatures = await rpc.get_signatures_for_address(wallet, limit=limit)
-    raw_transactions = await fetch_transactions(rpc, signatures)
+    """Addresses that sent SOL to `wallet` in the oldest transactions one page of
+    history reaches: a wallet is funded before it trades. traders/insiders.py
+    correlates these against the token's creator and the other top traders."""
+    signatures = await rpc.get_signatures_for_address(wallet, limit=SIGNATURE_PAGE)
+    raw_transactions = await fetch_transactions(rpc, signatures[-first:])
 
     decoder = TransactionDecoder()
     funders: set[str] = set()

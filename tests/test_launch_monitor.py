@@ -166,7 +166,6 @@ async def test_only_launches_are_fetched_from_the_feed(session_factory):
 
         async def get_transaction(self, signature, **kwargs):
             self.fetched.append(signature)
-            return None
 
     rpc = CountingRpc({})
     monitor = _monitor(session_factory, rpc=rpc)

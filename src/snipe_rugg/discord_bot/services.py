@@ -17,6 +17,7 @@ from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from snipe_rugg.backtest.service import BacktestService
+from snipe_rugg.core.addresses import is_solana_address
 from snipe_rugg.db.models import WalletStatus
 from snipe_rugg.db.repository import (
     GroupAlreadyExists,
@@ -57,6 +58,9 @@ class WalletCommandService:
             await self._on_wallet_streamed(address)
 
     async def add_wallet(self, address: str, name: str | None = None) -> str:
+        address = address.strip()
+        if not is_solana_address(address):
+            return f"⚠️ `{address}` isn't a Solana address. For EVM chains, use `/radar follow`."
         async with self._session_factory() as session:
             try:
                 await WalletRepository(session).add_wallet(address, name=name)

@@ -5,7 +5,9 @@ connection - this module is just the app_commands wiring on top of it.
 """
 from __future__ import annotations
 
+import contextlib
 import io
+import logging
 
 import discord
 from discord import app_commands
@@ -21,6 +23,48 @@ from snipe_rugg.discord_bot.services import (
     WatchlistCommandService,
 )
 
+logger = logging.getLogger(__name__)
+
+MESSAGE_LIMIT = 2000  # characters, set by Discord
+
+
+def split_message(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
+    """Break between lines, or within one that is too long on its own."""
+    parts: list[str] = []
+    current = ""
+    for line in text.split("\n"):
+        while len(line) > limit:
+            if current:
+                parts.append(current)
+                current = ""
+            parts.append(line[:limit])
+            line = line[limit:]
+        if current and len(current) + 1 + len(line) > limit:
+            parts.append(current)
+            current = line
+        else:
+            current = f"{current}\n{line}" if current else line
+    return [*parts, current] if current else parts
+
+
+async def reply(interaction: discord.Interaction, text: str, *, file: discord.File | None = None) -> None:
+    for number, part in enumerate(split_message(text)):
+        attachment = file if file is not None and number == 0 else discord.utils.MISSING
+        if interaction.response.is_done():
+            await interaction.followup.send(part, file=attachment)
+        else:
+            await interaction.response.send_message(part, file=attachment)
+
+
+async def report_command_error(interaction: discord.Interaction, error: Exception) -> None:
+    logger.error(
+        "command_failed",
+        extra={"fields": {"command": getattr(interaction.command, "qualified_name", None)}},
+        exc_info=error,
+    )
+    with contextlib.suppress(discord.HTTPException):
+        await reply(interaction, "⚠️ Something went wrong running this command. Details are in the bot's log.")
+
 
 class WalletGroup(app_commands.Group):
     def __init__(self, service: WalletCommandService, graph_service: GraphCommandService) -> None:
@@ -31,37 +75,40 @@ class WalletGroup(app_commands.Group):
     @app_commands.command(name="add", description="Start tracking a wallet")
     @app_commands.describe(address="Wallet address", name="Optional label")
     async def add(self, interaction: discord.Interaction, address: str, name: str | None = None) -> None:
-        await interaction.response.send_message(await self._service.add_wallet(address, name))
+        await interaction.response.defer()
+        await reply(interaction, await self._service.add_wallet(address, name))
 
     @app_commands.command(name="remove", description="Stop tracking a wallet")
     @app_commands.describe(address="Wallet address")
     async def remove(self, interaction: discord.Interaction, address: str) -> None:
-        await interaction.response.send_message(await self._service.remove_wallet(address))
+        await reply(interaction, await self._service.remove_wallet(address))
 
     @app_commands.command(name="list", description="List tracked wallets")
     async def list_wallets(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(await self._service.list_wallets())
+        await reply(interaction, await self._service.list_wallets())
 
     @app_commands.command(name="info", description="Show details for a tracked wallet")
     @app_commands.describe(address="Wallet address")
     async def info(self, interaction: discord.Interaction, address: str) -> None:
-        await interaction.response.send_message(await self._service.wallet_info(address))
+        await reply(interaction, await self._service.wallet_info(address))
 
     @app_commands.command(name="pause", description="Pause tracking a wallet")
     @app_commands.describe(address="Wallet address")
     async def pause(self, interaction: discord.Interaction, address: str) -> None:
-        await interaction.response.send_message(await self._service.pause_wallet(address))
+        await reply(interaction, await self._service.pause_wallet(address))
 
     @app_commands.command(name="resume", description="Resume tracking a wallet")
     @app_commands.describe(address="Wallet address")
     async def resume(self, interaction: discord.Interaction, address: str) -> None:
-        await interaction.response.send_message(await self._service.resume_wallet(address))
+        await interaction.response.defer()
+        await reply(interaction, await self._service.resume_wallet(address))
 
     @app_commands.command(name="graph", description="Render a relationship bubble map for a wallet")
     @app_commands.describe(address="Wallet address")
     async def graph(self, interaction: discord.Interaction, address: str) -> None:
+        await interaction.response.defer()
         text, png_bytes = await self._graph_service.graph(address)
-        await interaction.response.send_message(text, file=discord.File(io.BytesIO(png_bytes), filename="graph.png"))
+        await reply(interaction, text, file=discord.File(io.BytesIO(png_bytes), filename="graph.png"))
 
 
 class WatchlistGroup(app_commands.Group):
@@ -72,17 +119,17 @@ class WatchlistGroup(app_commands.Group):
     @app_commands.command(name="add", description="Create a new watchlist")
     @app_commands.describe(name="Watchlist name")
     async def add(self, interaction: discord.Interaction, name: str) -> None:
-        await interaction.response.send_message(await self._service.create_watchlist(name))
+        await reply(interaction, await self._service.create_watchlist(name))
 
     @app_commands.command(name="add-wallet", description="Add a tracked wallet to a watchlist")
     @app_commands.describe(watchlist="Watchlist name", address="Wallet address")
     async def add_wallet(self, interaction: discord.Interaction, watchlist: str, address: str) -> None:
-        await interaction.response.send_message(await self._service.add_wallet(watchlist, address))
+        await reply(interaction, await self._service.add_wallet(watchlist, address))
 
     @app_commands.command(name="list", description="List the wallets in a watchlist")
     @app_commands.describe(watchlist="Watchlist name")
     async def list_wallets(self, interaction: discord.Interaction, watchlist: str) -> None:
-        await interaction.response.send_message(await self._service.list_watchlist(watchlist))
+        await reply(interaction, await self._service.list_watchlist(watchlist))
 
 
 class DevGroup(app_commands.Group):
@@ -93,7 +140,7 @@ class DevGroup(app_commands.Group):
     @app_commands.command(name="profile", description="Show a creator address's launch history and risk signals")
     @app_commands.describe(address="Creator wallet address")
     async def profile(self, interaction: discord.Interaction, address: str) -> None:
-        await interaction.response.send_message(await self._service.profile(address))
+        await reply(interaction, await self._service.profile(address))
 
 
 class StrategyGroup(app_commands.Group):
@@ -103,15 +150,15 @@ class StrategyGroup(app_commands.Group):
 
     @app_commands.command(name="status", description="Show the paper strategy engine's configuration")
     async def status(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(await self._service.status())
+        await reply(interaction, await self._service.status())
 
     @app_commands.command(name="positions", description="List open paper positions")
     async def positions(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(await self._service.positions())
+        await reply(interaction, await self._service.positions())
 
     @app_commands.command(name="pnl", description="Show realized paper-trading PnL")
     async def pnl(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(await self._service.pnl())
+        await reply(interaction, await self._service.pnl())
 
 
 class BacktestGroup(app_commands.Group):
@@ -133,12 +180,12 @@ class BacktestGroup(app_commands.Group):
         skip_high_risk_creators: bool | None = None,
     ) -> None:
         await interaction.response.defer()
-        reply = await self._service.run(
+        result = await self._service.run(
             position_size_sol=position_size_sol,
             max_open_positions=max_open_positions,
             skip_high_risk_creators=skip_high_risk_creators,
         )
-        await interaction.followup.send(reply)
+        await reply(interaction, result)
 
 
 class TokenGroup(app_commands.Group):
@@ -149,13 +196,13 @@ class TokenGroup(app_commands.Group):
     @app_commands.command(name="trending", description="List Solana tokens trending on DexScreener")
     async def trending(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
-        await interaction.followup.send(await self._service.trending())
+        await reply(interaction, await self._service.trending())
 
     @app_commands.command(name="traders", description="Top traders, PnL/win-rate, and possible-insider signals for a token")
     @app_commands.describe(mint="Token mint address")
     async def traders(self, interaction: discord.Interaction, mint: str) -> None:
         await interaction.response.defer()
-        await interaction.followup.send(await self._service.traders(mint))
+        await reply(interaction, await self._service.traders(mint))
 
 
 class SnipeRuggBot(commands.Bot):
@@ -187,6 +234,7 @@ class SnipeRuggBot(commands.Bot):
         self.tree.add_command(StrategyGroup(self._strategy_service))
         self.tree.add_command(BacktestGroup(self._backtest_service))
         self.tree.add_command(TokenGroup(self._trader_service))
+        self.tree.error(report_command_error)
         await self.tree.sync()
 
 

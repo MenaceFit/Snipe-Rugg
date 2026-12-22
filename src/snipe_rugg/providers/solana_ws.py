@@ -337,7 +337,7 @@ class SolanaWebSocketProvider(StreamingProvider):
                     await self._send_request(spec.method, spec.params, register_key=key)
                 except (ProviderNotConnected, ConnectionClosed):
                     return  # the next connection starts over
-                except Exception as exc:
+                except (RpcError, TimeoutError, OSError) as exc:
                     refused.append((key, spec))
                     logger.warning(
                         "resubscribe_failed",

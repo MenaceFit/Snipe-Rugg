@@ -161,3 +161,28 @@ def test_first_and_last_trade_slot_track_the_observed_window():
 
     assert stats.first_trade_slot == 5
     assert stats.last_trade_slot == 9
+
+
+def test_buy_and_sell_in_the_same_slot_keep_their_order_on_chain():
+    """Signatures come newest first; a stable sort on the slot alone would put
+    the sell before the buy and lose its cost."""
+    trades = [
+        _sell(tokens_sold="100", sol_received="3.0", slot=7),
+        _buy(sol_spent="1.0", tokens_bought="100", slot=7),
+    ]
+    stats = _stats_for(list(reversed(trades)))
+    assert stats.realized_pnl_sol == Decimal("2.0")
+    assert stats.trades_with_unknown_cost_basis == 0
+
+
+def test_other_quote_tokens_are_converted_when_their_price_is_known():
+    usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    trades = [
+        _trade(side=EventType.BUY, token_in=usdc, token_out=MINT, amount_in="100", amount_out="10", slot=1),
+        _sell(tokens_sold="10", sol_received="2", slot=2),
+    ]
+    [stats] = compute_trader_stats(trades, MINT, quote_prices_sol={usdc: Decimal("0.01")})
+    assert stats.realized_pnl_sol == Decimal(1)
+    [unpriced] = compute_trader_stats(trades, MINT)
+    assert unpriced.realized_pnl_sol == 0
+    assert unpriced.trades_with_unknown_cost_basis == 1

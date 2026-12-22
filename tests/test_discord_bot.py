@@ -4,6 +4,8 @@ groups expose the right subcommands without needing a live Discord connection
 .sync() actually talks to Discord's API, which nothing here does)."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from snipe_rugg.discord_bot.bot import (
     BacktestGroup,
     DevGroup,
@@ -11,6 +13,8 @@ from snipe_rugg.discord_bot.bot import (
     TokenGroup,
     WalletGroup,
     WatchlistGroup,
+    reply,
+    report_command_error,
 )
 from snipe_rugg.discord_bot.services import (
     BacktestCommandService,
@@ -63,3 +67,68 @@ def test_token_group_exposes_expected_subcommands():
     )
     names = {c.name for c in group.commands}
     assert names == {"trending", "traders"}
+
+
+class FakeInteraction:
+    """Records what a user would see, enforcing Discord's own limits."""
+
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+        self.files: list[object] = []
+        self.deferred = False
+        self.command = None
+        self.response = SimpleNamespace(
+            send_message=self._first, defer=self._defer, is_done=lambda: self.deferred or bool(self.messages)
+        )
+        self.followup = SimpleNamespace(send=self._send)
+
+    async def _defer(self, **_):
+        self.deferred = True
+
+    async def _first(self, content, **kwargs):
+        assert not self.deferred, "already acknowledged"
+        await self._send(content, **kwargs)
+
+    async def _send(self, content, *, file=None, **_):
+        assert len(content) <= 2000, "Discord refuses longer messages"
+        self.messages.append(content)
+        if file is not None:
+            self.files.append(file)
+
+
+async def test_long_replies_are_split_between_lines():
+    """`/token traders` easily exceeds 2000 characters, which Discord rejects."""
+    lines = [f"{n}. `{'x' * 44}` bought at 0.1 SOL and sold at 0.5 SOL" for n in range(100)]
+    interaction = FakeInteraction()
+    await reply(interaction, "\n".join(lines))
+    assert len(interaction.messages) > 1
+    assert "\n".join(interaction.messages).split("\n") == lines
+
+
+async def test_a_single_overlong_line_is_still_delivered():
+    interaction = FakeInteraction()
+    await reply(interaction, "y" * 4500)
+    assert "".join(interaction.messages) == "y" * 4500
+
+
+async def test_slow_commands_acknowledge_first():
+    """Discord drops an interaction left unanswered for 3 seconds."""
+
+    class SlowGraph:
+        async def graph(self, address):
+            assert interaction.deferred
+            return "graph", b"png"
+
+    interaction = FakeInteraction()
+    group = WalletGroup(None, SlowGraph())  # type: ignore[arg-type]
+    await group.graph.callback(group, interaction, "Wallet")
+    assert interaction.messages == ["graph"]
+    assert len(interaction.files) == 1
+
+
+async def test_a_failing_command_tells_the_user_instead_of_hanging():
+    interaction = FakeInteraction()
+    interaction.deferred = True
+    await report_command_error(interaction, RuntimeError("database is locked"))
+    assert "went wrong" in interaction.messages[0]
+    assert "database is locked" not in interaction.messages[0]

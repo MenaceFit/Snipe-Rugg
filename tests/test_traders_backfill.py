@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from snipe_rugg.decoder.models import EventType, NormalizedTrade
-from snipe_rugg.traders.backfill import backfill_mint_trades, backfill_wallet_funders
+from snipe_rugg.traders.backfill import backfill_mint_trades, backfill_wallet_funders, is_hub
 from tests.helpers import load_fixture
 
 MINT = "TokenMintXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
@@ -110,3 +110,36 @@ async def test_backfill_wallet_funders_does_not_count_the_sender_side_as_self_fu
     funders = await backfill_wallet_funders(rpc, sender)
 
     assert funders == set()
+
+
+async def test_funders_come_from_the_wallets_first_transactions():
+    """A wallet is funded before it trades: its oldest transactions are the
+    ones worth reading, and there are far fewer of them to pay for."""
+    transfer_tx = load_fixture("tx_sol_transfer.json")
+    funding = transfer_tx["transaction"]["signatures"][0]
+    receiver = "SomeOtherWallet11111111111111111111111111111"
+    newest_first = [_sig_entry(f"trade-{n}") for n in range(200)] + [_sig_entry(funding)]
+    rpc = FakeRpc(signatures=newest_first, tx_by_signature={funding: transfer_tx})
+
+    funders = await backfill_wallet_funders(rpc, receiver)
+
+    assert funders == {"WalletBuyer1111111111111111111111111111111"}
+    assert len(rpc.requested_signatures) <= 15
+
+
+async def test_mint_trades_are_returned_in_chain_order():
+    buy_tx, sell_tx = load_fixture("tx_buy_pumpswap.json"), load_fixture("tx_sell_pumpswap.json")
+    buy_sig, sell_sig = (tx["transaction"]["signatures"][0] for tx in (buy_tx, sell_tx))
+    rpc = FakeRpc(
+        signatures=[_sig_entry(sell_sig), _sig_entry(buy_sig)], tx_by_signature={buy_sig: buy_tx, sell_sig: sell_tx}
+    )
+    assert [t.side for t in await backfill_mint_trades(rpc, MINT)] == [EventType.BUY, EventType.SELL]
+
+
+async def test_an_address_with_constant_traffic_is_a_hub():
+    """An exchange's hot wallet funds thousands of unrelated people."""
+    busy = [{"signature": f"s{n}", "err": None, "blockTime": 1_000_000 - n} for n in range(1000)]
+    quiet = [{"signature": f"s{n}", "err": None, "blockTime": 1_000_000 - n * 600} for n in range(1000)]
+    assert await is_hub(FakeRpc(signatures=busy, tx_by_signature={}), "Exchange") is True
+    assert await is_hub(FakeRpc(signatures=quiet, tx_by_signature={}), "Person") is False
+    assert await is_hub(FakeRpc(signatures=busy[:40], tx_by_signature={}), "New wallet") is False
