@@ -160,11 +160,11 @@ async def test_the_creator_is_read_from_the_mints_oldest_transactions_only(sessi
     create_tx = load_fixture("tx_token_create.json")
     create_sig = create_tx["transaction"]["signatures"][0]
 
-    class CountingRpc(FakeRpc):
-        fetched: list = []
+    fetched: list[str] = []
 
+    class CountingRpc(FakeRpc):
         async def get_transaction(self, signature, **kwargs):
-            self.fetched.append(signature)
+            fetched.append(signature)
             return await super().get_transaction(signature)
 
     history = [_sig_entry(f"trade-{n}") for n in range(400)] + [_sig_entry(create_sig)]
@@ -172,7 +172,7 @@ async def test_the_creator_is_read_from_the_mints_oldest_transactions_only(sessi
     service = TraderAnalysisService(rpc=rpc, session_factory=session_factory)
 
     assert await service._resolve_creator(CREATED_MINT) == (CREATOR, "detected")
-    assert len(rpc.fetched) <= 10
+    assert len(fetched) <= 10
 
 
 async def test_a_shared_exchange_is_not_mistaken_for_a_shared_owner(session_factory):

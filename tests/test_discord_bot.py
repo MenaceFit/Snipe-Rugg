@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import discord
+
 from snipe_rugg.discord_bot.bot import (
     BacktestGroup,
     DevGroup,
@@ -89,10 +91,10 @@ class FakeInteraction:
         assert not self.deferred, "already acknowledged"
         await self._send(content, **kwargs)
 
-    async def _send(self, content, *, file=None, **_):
+    async def _send(self, content, *, file=discord.utils.MISSING, **_):
         assert len(content) <= 2000, "Discord refuses longer messages"
         self.messages.append(content)
-        if file is not None:
+        if file is not discord.utils.MISSING:
             self.files.append(file)
 
 
@@ -132,3 +134,14 @@ async def test_a_failing_command_tells_the_user_instead_of_hanging():
     await report_command_error(interaction, RuntimeError("database is locked"))
     assert "went wrong" in interaction.messages[0]
     assert "database is locked" not in interaction.messages[0]
+
+
+async def test_the_backtest_command_answers():
+    class Backtest:
+        async def run(self, **overrides):
+            return f"ran with {overrides['position_size_sol']}"
+
+    interaction = FakeInteraction()
+    group = BacktestGroup(Backtest())  # type: ignore[arg-type]
+    await group.run.callback(group, interaction, 0.5)
+    assert interaction.messages == ["ran with 0.5"]

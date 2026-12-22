@@ -161,22 +161,22 @@ async def test_only_launches_are_fetched_from_the_feed(session_factory):
     """Real notifications: about 1 in 200 is a launch, and fetching all of them
     is far beyond what any public endpoint allows."""
 
+    fetched: set[str] = set()
+
     class CountingRpc(FakeRpc):
-        fetched: list = []
-
         async def get_transaction(self, signature, **kwargs):
-            self.fetched.append(signature)
+            fetched.add(signature)
 
-    rpc = CountingRpc({})
-    monitor = _monitor(session_factory, rpc=rpc)
+    monitor = _monitor(session_factory, rpc=CountingRpc({}))
     notifications = load_mainnet("pumpfun_logs")
     for notification in notifications:
         event = _chain_event(signature=notification["signature"])
         event.logs = notification["logs"]
         await monitor.handle_normalized_event(event)
-    launches = [n["signature"] for n in notifications if any("Instruction: Create" == line[13:32] for line in n["logs"])]
-    assert 0 < len(set(rpc.fetched)) < len(notifications) / 2
-    assert set(launches) <= set(rpc.fetched) or not launches
+    create_lines = {"Program log: Instruction: Create", "Program log: Instruction: CreateV2"}
+    launches = {n["signature"] for n in notifications if create_lines & set(n["logs"])}
+    assert 0 < len(launches) < len(notifications)
+    assert fetched == launches
 
 
 async def test_launch_already_recorded_elsewhere_is_a_noop(session_factory):
