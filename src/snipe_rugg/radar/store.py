@@ -42,6 +42,7 @@ __all__ = ["AlertRecord", "Followed", "NotAWallet", "PastHit", "RadarStore", "Wa
 _ROWS_AT_ONCE = 500
 _WALLETS_GRADED = 500
 _MANUAL, _AUTO = "manual", "auto"
+_FINDS_TO_BE_FOLLOWED = 2
 _MAX_LINKED = 10
 """Wallets of one person followed together, at most."""
 
@@ -87,6 +88,10 @@ class WalletReport:
     @property
     def score(self) -> float:
         return self.grade.total
+
+    @property
+    def discoveries(self) -> int:
+        return _discoveries(self.hits)
 
     @property
     def chains(self) -> list[str]:
@@ -245,8 +250,14 @@ class RadarStore:
 
     # -- reading ------------------------------------------------------------------
 
+    async def last_scans(self) -> dict[int, datetime]:
+        """When each chain was last scanned, by chain id."""
+        async with self._sessions() as session:
+            rows = await session.execute(select(RadarScan.chain_id, func.max(RadarScan.finished_at)).group_by(RadarScan.chain_id))
+            return {chain_id: when for chain_id, when in rows}
+
     async def runners(self, *, chain_id: int | None = None, limit: int = 20) -> Sequence[RadarRunner]:
-        """Latest first within a day, biggest first otherwise."""
+        """Biggest climb first."""
         query = select(RadarRunner).order_by(RadarRunner.multiple.desc()).limit(limit)
         if chain_id is not None:
             query = query.where(RadarRunner.chain_id == chain_id)
@@ -346,13 +357,15 @@ class RadarStore:
 
     async def follow_best(self, count: int) -> list[str]:
         """Follow the `count` best people, with the wallets linked to them. Takes the
-        place of the previous automatic choice; wallets added by hand stay."""
+        place of the previous automatic choice; wallets added by hand stay.
+
+        Only people who were early twice or more: on any one runner, hundreds are."""
         chosen: list[str] = []
         covered: dict[str, None] = {}
         for report in await self.best_wallets(limit=_WALLETS_GRADED):
             if len(chosen) >= count:
                 break
-            if not report.too_busy and report.wallet not in covered:
+            if report.discoveries >= _FINDS_TO_BE_FOLLOWED and not report.too_busy and report.wallet not in covered:
                 chosen.append(report.wallet)
                 covered.update(dict.fromkeys([report.wallet, *report.linked[:_MAX_LINKED]]))
         async with session_scope(self._sessions) as session:
@@ -503,7 +516,7 @@ def _report(
         wallet=wallet,
         grade=grade(
             Track(
-                discoveries=len({hit.creator or hit.token for hit in hits}),
+                discoveries=_discoveries(hits),
                 hits=len(hits),
                 copy_multiples=[hit.copy_multiple for hit in hits],
                 tokens_bought=bought,
@@ -525,6 +538,11 @@ def _report(
         name=follow.name if follow else None,
         followed=follow is not None,
     )
+
+
+def _discoveries(hits: Iterable[PastHit]) -> int:
+    """Several tokens launched by one creator count once."""
+    return len({hit.creator or hit.token for hit in hits})
 
 
 def _reach(start: str, neighbours: dict[str, set[str]]) -> set[str]:

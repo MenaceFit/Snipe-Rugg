@@ -18,6 +18,11 @@ def label(name: str) -> str:
     return text[:_MAX_LABEL] or "?"
 
 
+def count(number: int, one: str, many: str | None = None) -> str:
+    """'1 chain', '2 chains'."""
+    return f"{number:,} {one if number == 1 else many or one + 's'}"
+
+
 def short(address: str) -> str:
     return f"{address[:6]}…{address[-4:]}"
 

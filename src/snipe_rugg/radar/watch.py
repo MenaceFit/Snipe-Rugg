@@ -37,6 +37,7 @@ from snipe_rugg.radar.hot import MAJOR_CHAINS
 from snipe_rugg.radar.outcomes import FollowUp, begin, measure
 from snipe_rugg.radar.safety import check_token
 from snipe_rugg.radar.store import AlertRecord, RadarStore, WalletReport
+from snipe_rugg.radar.text import count
 from snipe_rugg.radar.watcher import ChainWatcher, WatchSettings
 
 __all__ = ["Watch", "WatchSettings"]
@@ -163,11 +164,11 @@ class Watch:
         silent = {chain.chain_id for chain in footprint.unreachable}
         latest = {(w, c.chain_id): 0 for w in self._wallets for c in chains if c.chain_id not in silent}
         latest |= {(w, p.chain.chain_id): p.transactions for w in self._wallets for p in footprint.of(w)}
-        changes = {key: count for key, count in latest.items() if count > self._seen.get(key, -1)}
+        changes = {key: sent for key, sent in latest.items() if sent > self._seen.get(key, -1)}
         arrivals: dict[int, dict[str, int]] = defaultdict(dict)
-        for (wallet, chain_id), count in changes.items():
+        for (wallet, chain_id), sent in changes.items():
             if self._seen.get((wallet, chain_id)) == 0:
-                arrivals[chain_id][wallet] = count
+                arrivals[chain_id][wallet] = sent
         self._seen |= changes
         await self._store.save_presences(changes)
         await self._choose_chains()
@@ -189,7 +190,7 @@ class Watch:
                     await self._recall(post)
                     signals = await post.watcher.start(self._wallets)
                     self.ready.add(chain.chain_id)
-                    self._report(f"{chain.name}: following {len(self._wallets)} wallets")
+                    self._report(f"{chain.name}: following {count(len(self._wallets), 'wallet')}")
                     next_prices = time.monotonic() + settings.prices_every
                     signals = await self._sum_up_the_past(post, signals)
                 else:

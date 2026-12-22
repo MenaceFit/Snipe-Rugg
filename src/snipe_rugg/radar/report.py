@@ -17,7 +17,7 @@ from snipe_rugg.radar.outcomes import MARKS, Results, results_of
 from snipe_rugg.radar.runners import Runner
 from snipe_rugg.radar.safety import Safety
 from snipe_rugg.radar.store import Followed, WalletReport
-from snipe_rugg.radar.text import ago, dollars, label, multiple
+from snipe_rugg.radar.text import ago, count, dollars, label, multiple
 from snipe_rugg.radar.validate import Validation
 
 _SYMBOL_WIDTH = 16
@@ -44,11 +44,6 @@ def table(headers: Sequence[str], rows: Iterable[Sequence[object]], *, right: Co
 
 def _symbol(text: str) -> str:
     return label(text)[:_SYMBOL_WIDTH]
-
-
-def count(number: int, one: str, many: str | None = None) -> str:
-    """'1 chain', '2 chains'."""
-    return f"{number} {one if number == 1 else many or one + 's'}"
 
 
 # -- chains ------------------------------------------------------------------------------
@@ -111,7 +106,7 @@ def scan(chain: Chain, found: scans.Scan, *, limit: int = 15) -> str:
         lines += ["", f"The wallets' full records could not be read: {found.records_problem[:200]}"]
     if found.wallets:
         lines += ["", "Best early buyers", _ranked_wallets(found, limit)]
-        lines += ["", "To follow the best of them: snipe-rugg follow --top 10, then snipe-rugg watch"]
+        lines += ["", "To follow the best of them live: snipe-rugg follow --top 10"]
     return "\n".join(lines)
 
 
@@ -259,7 +254,7 @@ def safety(chain: Chain, verdict: Safety) -> str:
 
 def outcomes(results: Sequence[Results]) -> str:
     if not results:
-        return "No alert has been measured yet: leave snipe-rugg watch running."
+        return "No alert has been measured yet: the first results come 15 minutes after an alert, while the watch goes on."
     lines = [
         _results("alert", [(_KINDS[r.kind] if r.kind else "all", r) for r in results]),
         "",

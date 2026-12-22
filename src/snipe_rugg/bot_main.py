@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from functools import partial
 
 from snipe_rugg.backtest.service import BacktestService
 from snipe_rugg.config import get_settings, solana_request_rate
@@ -44,6 +45,7 @@ from snipe_rugg.discord_bot.services import (
     WatchlistCommandService,
 )
 from snipe_rugg.discovery.dexscreener import DexScreenerClient
+from snipe_rugg.discovery.trending import prices_in_sol
 from snipe_rugg.graph.service import GraphService
 from snipe_rugg.ingestion.gap_recovery import GapRecoveryService
 from snipe_rugg.ingestion.pipeline import TOPIC_NORMALIZED_EVENT, IngestionPipeline
@@ -88,7 +90,9 @@ async def run() -> None:
     dev_monitor = DevMonitorService(session_factory)
     strategy_config = StrategyConfig()
     dexscreener_client = DexScreenerClient()
-    trader_analysis_service = TraderAnalysisService(rpc=rpc, session_factory=session_factory)
+    trader_analysis_service = TraderAnalysisService(
+        rpc=rpc, session_factory=session_factory, quote_prices=partial(prices_in_sol, dexscreener_client)
+    )
     bot = build_bot(
         wallet_service=WalletCommandService(
             session_factory=session_factory, provider=manager, on_wallet_streamed=gap_recovery.set_starting_point

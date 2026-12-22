@@ -30,14 +30,13 @@ def _client_with_transport(handler) -> DexScreenerClient:
     return DexScreenerClient(client=http_client)
 
 
-async def test_search_pairs_parses_the_realistic_schema():
+async def test_pairs_parse_the_realistic_schema():
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/latest/dex/search"
-        assert request.url.params["q"] == "pepe"
-        return httpx.Response(200, json={"schemaVersion": "1.0.0", "pairs": [_REALISTIC_PAIR]})
+        assert request.url.path == "/tokens/v1/solana/MintA,MintB"
+        return httpx.Response(200, json=[_REALISTIC_PAIR])
 
     client = _client_with_transport(handler)
-    pairs = await client.search_pairs("pepe")
+    pairs = await client.pairs_of("solana", ["MintA", "MintB"])
 
     assert len(pairs) == 1
     pair = pairs[0]
@@ -49,22 +48,14 @@ async def test_search_pairs_parses_the_realistic_schema():
     assert pair.txns.h24 is not None and pair.txns.h24.buys == 400
 
 
-async def test_search_pairs_with_no_matches_returns_empty_list():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"schemaVersion": "1.0.0", "pairs": None})
-
-    client = _client_with_transport(handler)
-    assert await client.search_pairs("nonexistent-token-xyz") == []
-
-
 async def test_unknown_fields_and_missing_fields_do_not_crash_parsing():
     minimal_pair = {"chainId": "solana", "someBrandNewField": {"nested": True}}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"pairs": [minimal_pair]})
+        return httpx.Response(200, json=[minimal_pair])
 
     client = _client_with_transport(handler)
-    pairs = await client.search_pairs("x")
+    pairs = await client.pairs_of("solana", ["x"])
 
     assert len(pairs) == 1
     assert pairs[0].chain_id == "solana"
@@ -72,26 +63,16 @@ async def test_unknown_fields_and_missing_fields_do_not_crash_parsing():
     assert pairs[0].liquidity.usd is None
 
 
-async def test_get_pairs_for_tokens_joins_addresses_and_rejects_over_30():
-    seen_path = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen_path["path"] = request.url.path
-        return httpx.Response(200, json={"pairs": [_REALISTIC_PAIR]})
-
-    client = _client_with_transport(handler)
-    pairs = await client.get_pairs_for_tokens(["MintA", "MintB"])
-
-    assert seen_path["path"] == "/latest/dex/tokens/MintA,MintB"
-    assert len(pairs) == 1
-
-    with pytest.raises(ValueError, match="30"):
-        await client.get_pairs_for_tokens([f"Mint{i}" for i in range(31)])
+async def test_a_busy_api_is_asked_again(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr("snipe_rugg.discovery.dexscreener._PAUSES", (0.0, 0.0))
+    answers = [httpx.Response(429), httpx.Response(200, json=[_REALISTIC_PAIR])]
+    client = _client_with_transport(lambda request: answers.pop(0))
+    assert len(await client.pairs_of("solana", ["MintA"])) == 1
 
 
-async def test_get_pairs_for_tokens_with_no_addresses_is_a_noop():
+async def test_no_address_needs_no_request():
     def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError("should not make an HTTP call for an empty address list")
 
     client = _client_with_transport(handler)
-    assert await client.get_pairs_for_tokens([]) == []
+    assert await client.pairs_of("solana", []) == []

@@ -28,7 +28,7 @@ class Launch:
     def __init__(self, market: FakeMarket, number: int, *, top: float = 40, creator: str | None = None) -> None:
         self.market = market
         self.born = DAY + 2 * HOUR + number * 5 * HOUR
-        self.token = market.token(f"RUN{number}", born=self.born, creator=creator)
+        self.token = market.token(f"RUN{number}", born=self.born, creator=creator or addr(0xC1000 + number))
         self.pool = market.pool(self.token)
         self.prices = climb(LAUNCH, top * LAUNCH, 200, hold=70)
         run_up(market, self.pool, self.token, start=self.born + 30, prices=self.prices, first_trader=(number + 1) * 0x10000)

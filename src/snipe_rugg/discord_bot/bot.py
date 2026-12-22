@@ -13,6 +13,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from snipe_rugg.discord_bot.radar import RadarGroup
+from snipe_rugg.discord_bot.replies import reply
 from snipe_rugg.discord_bot.services import (
     BacktestCommandService,
     DevCommandService,
@@ -22,39 +24,9 @@ from snipe_rugg.discord_bot.services import (
     WalletCommandService,
     WatchlistCommandService,
 )
+from snipe_rugg.radar.answers import Answers
 
 logger = logging.getLogger(__name__)
-
-MESSAGE_LIMIT = 2000  # characters, set by Discord
-
-
-def split_message(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
-    """Break between lines, or within one that is too long on its own."""
-    parts: list[str] = []
-    current = ""
-    for line in text.split("\n"):
-        while len(line) > limit:
-            if current:
-                parts.append(current)
-                current = ""
-            parts.append(line[:limit])
-            line = line[limit:]
-        if current and len(current) + 1 + len(line) > limit:
-            parts.append(current)
-            current = line
-        else:
-            current = f"{current}\n{line}" if current else line
-    return [*parts, current] if current else parts
-
-
-async def reply(interaction: discord.Interaction, text: str, *, file: discord.File | None = None) -> None:
-    for number, part in enumerate(split_message(text)):
-        attachment = file if file is not None and number == 0 else discord.utils.MISSING
-        if interaction.response.is_done():
-            await interaction.followup.send(part, file=attachment)
-        else:
-            await interaction.response.send_message(part, file=attachment)
-
 
 async def report_command_error(interaction: discord.Interaction, error: Exception) -> None:
     logger.error(
@@ -216,6 +188,7 @@ class SnipeRuggBot(commands.Bot):
         strategy_service: StrategyCommandService,
         backtest_service: BacktestCommandService,
         trader_service: TraderCommandService,
+        radar: Answers | None = None,
         intents: discord.Intents | None = None,
     ) -> None:
         super().__init__(command_prefix="!", intents=intents or discord.Intents.default())
@@ -226,6 +199,7 @@ class SnipeRuggBot(commands.Bot):
         self._strategy_service = strategy_service
         self._backtest_service = backtest_service
         self._trader_service = trader_service
+        self._radar = radar
 
     async def setup_hook(self) -> None:
         self.tree.add_command(WalletGroup(self._wallet_service, self._graph_service))
@@ -234,6 +208,8 @@ class SnipeRuggBot(commands.Bot):
         self.tree.add_command(StrategyGroup(self._strategy_service))
         self.tree.add_command(BacktestGroup(self._backtest_service))
         self.tree.add_command(TokenGroup(self._trader_service))
+        if self._radar is not None:
+            self.tree.add_command(RadarGroup(self._radar))
         self.tree.error(report_command_error)
         await self.tree.sync()
 
@@ -247,6 +223,7 @@ def build_bot(
     strategy_service: StrategyCommandService,
     backtest_service: BacktestCommandService,
     trader_service: TraderCommandService,
+    radar: Answers | None = None,
     intents: discord.Intents | None = None,
 ) -> SnipeRuggBot:
     return SnipeRuggBot(
@@ -257,5 +234,6 @@ def build_bot(
         strategy_service=strategy_service,
         backtest_service=backtest_service,
         trader_service=trader_service,
+        radar=radar,
         intents=intents,
     )

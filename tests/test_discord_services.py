@@ -302,7 +302,9 @@ async def test_backtest_run_replays_recorded_history_and_reports_metrics(session
 
 def _dexscreener_client_returning(pairs: list[dict]) -> DexScreenerClient:
     def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json={"pairs": pairs})
+        if request.url.path.startswith("/tokens/v1/"):
+            return httpx.Response(200, json=pairs)
+        return httpx.Response(200, json=[{"chainId": p["chainId"], "tokenAddress": p["baseToken"]["address"]} for p in pairs])
 
     transport = httpx.MockTransport(handler)
     return DexScreenerClient(client=httpx.AsyncClient(base_url="https://example.invalid", transport=transport))
@@ -343,7 +345,8 @@ async def test_trending_lists_solana_pairs_with_volume_and_liquidity():
                 "chainId": "solana",
                 "baseToken": {"symbol": "FOO", "address": "FooMint111"},
                 "liquidity": {"usd": 50_000.0},
-                "volume": {"h24": 12345.0},
+                "volume": {"h1": 12345.0, "h24": 98765.0},
+                "priceChange": {"h1": 40.0, "h24": -12.0},
             }
         ]
     )
@@ -353,8 +356,9 @@ async def test_trending_lists_solana_pairs_with_volume_and_liquidity():
 
     assert "FOO" in reply
     assert "FooMint111" in reply
-    assert "$12,345" in reply
-    assert "$50,000" in reply
+    assert "$12k" in reply
+    assert "$50k" in reply
+    assert "+40%" in reply
 
 
 async def test_trending_reports_when_nothing_is_trending():

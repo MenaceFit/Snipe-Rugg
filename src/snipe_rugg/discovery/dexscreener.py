@@ -1,34 +1,16 @@
-"""DexScreener public API client (new feature: trending-token discovery,
-prerequisite for traders/*'s top-trader / insider analysis).
+"""DexScreener's public API: no key, checked against live answers (December 2026).
 
-Verification note (spec section 101 — verify current provider docs before
-implementing): `docs.dexscreener.com` and `api.dexscreener.com` are both
-unreachable from this sandbox's network policy (confirmed via direct curl,
-not assumed), so the field names below were cross-referenced from two
-independent secondary sources — a documented open-source MCP server
-(github.com/openSVM/dexscreener-mcp-server) and a maintained Go client
-library's struct definitions (pkg.go.dev/github.com/roushou/dexscreener) —
-rather than the live API response itself. They agree with each other and
-with this project's general knowledge of the API, but this has NOT been
-confirmed against a live HTTP response the way every Solana program ID in
-this codebase has been. Run a real request against `api.dexscreener.com`
-and diff the response against `DexPair` before relying on this in
-production; see `docs/API_MATRIX.md`.
+https://docs.dexscreener.com/api/reference documents two families, with their own
+limits: lists of promoted tokens (60 calls a minute) and pairs (300 a minute).
+There is no "trending" endpoint; discovery/trending.py builds one from these.
 
-Base URL: https://api.dexscreener.com. No API key. Confirmed real endpoints
-(300 req/min): `GET /latest/dex/search?q=...` and
-`GET /latest/dex/tokens/{addresses}` (up to 30 comma-separated addresses).
-There is no dedicated "trending" endpoint — `token-boosts/*` exists but is
-explicitly paid promotion, not organic ranking; see `discovery/trending.py`
-for how this project derives a trending view without one.
-
-All pair fields are Optional with defensive parsing (`extra="ignore"`) since
-this client cannot be smoke-tested against the live schema from within this
-sandbox — a renamed or missing field must degrade gracefully, not crash the
-bot.
+Every field is optional on purpose: one that is renamed or missing must cost a
+detail, not the whole answer.
 """
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -36,6 +18,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 DEXSCREENER_BASE_URL = "https://api.dexscreener.com"
 SOLANA_CHAIN_ID = "solana"
+PROMOTED = (
+    "/token-boosts/top/v1",
+    "/token-boosts/latest/v1",
+    "/token-profiles/latest/v1",
+    "/token-profiles/recent-updates/v1",
+    "/community-takeovers/latest/v1",
+)
+_ADDRESSES_PER_CALL = 30
+_PAUSES = (0.0, 2.0, 8.0)
 
 
 class TokenRef(BaseModel):
@@ -82,10 +73,6 @@ class WindowedTxns(BaseModel):
 
 
 class DexPair(BaseModel):
-    """One DexScreener pair. Every field is Optional by design — see module
-    docstring on why this client can't assume the live schema matches
-    exactly."""
-
     model_config = ConfigDict(extra="ignore")
 
     chain_id: str | None = Field(default=None, alias="chainId")
@@ -112,23 +99,26 @@ class DexScreenerClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def search_pairs(self, query: str) -> list[DexPair]:
-        response = await self._client.get("/latest/dex/search", params={"q": query})
-        response.raise_for_status()
-        return self._parse_pairs(response.json())
+    async def promoted(self) -> list[tuple[str, str]]:
+        """(chain, address) of the tokens people pay to show, or gave a profile."""
+        lists = await asyncio.gather(*(self._get(path) for path in PROMOTED), return_exceptions=True)
+        failures = [answer for answer in lists if isinstance(answer, BaseException)]
+        if len(failures) == len(lists):
+            raise failures[0]
+        found = [entry for answer in lists if isinstance(answer, list) for entry in answer if isinstance(entry, dict)]
+        return list(dict.fromkeys((e["chainId"], e["tokenAddress"]) for e in found if e.get("chainId") and e.get("tokenAddress")))
 
-    async def get_pairs_for_tokens(self, addresses: list[str]) -> list[DexPair]:
-        if not addresses:
-            return []
-        if len(addresses) > 30:
-            raise ValueError("DexScreener's tokens endpoint accepts at most 30 addresses per call")
-        response = await self._client.get(f"/latest/dex/tokens/{','.join(addresses)}")
-        response.raise_for_status()
-        return self._parse_pairs(response.json())
+    async def pairs_of(self, chain: str, addresses: Sequence[str]) -> list[DexPair]:
+        """The pairs these tokens trade in."""
+        chunks = [addresses[i : i + _ADDRESSES_PER_CALL] for i in range(0, len(addresses), _ADDRESSES_PER_CALL)]
+        answers = await asyncio.gather(*(self._get(f"/tokens/v1/{chain}/{','.join(chunk)}") for chunk in chunks))
+        return [DexPair.model_validate(raw) for answer in answers if isinstance(answer, list) for raw in answer]
 
-    @staticmethod
-    def _parse_pairs(payload: Any) -> list[DexPair]:
-        pairs = payload.get("pairs") if isinstance(payload, dict) else None
-        if not pairs:
-            return []
-        return [DexPair.model_validate(raw) for raw in pairs]
+    async def _get(self, path: str) -> Any:
+        for pause in _PAUSES:
+            await asyncio.sleep(pause)
+            response = await self._client.get(path)
+            if response.status_code != 429:
+                break
+        response.raise_for_status()
+        return response.json()

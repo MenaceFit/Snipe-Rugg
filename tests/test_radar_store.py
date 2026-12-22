@@ -232,6 +232,28 @@ async def test_following_the_best_again_replaces_only_what_was_automatic(store: 
     assert {f.wallet for f in await store.followed()} == {SHARP, addr(0xFEED)}
 
 
+async def test_one_find_is_not_enough_to_be_followed(store: RadarStore) -> None:
+    """Hundreds of people are early on any one runner; few of them twice."""
+    await store.save_scan(INK, await _scan(_market_with_runners(1, LUCKY)))
+    assert [w.wallet for w in await store.best_wallets(limit=1)]
+    assert await store.follow_best(5) == []
+    elsewhere = launch_market()
+    launch = Launch(elsewhere, 1)  # by somebody else
+    for minute, wallet in ((10, LUCKY), (13, SHARP)):
+        launch.buy(wallet, minute=minute)
+    await store.save_scan(ABSTRACT, await _scan(elsewhere))
+    assert await store.follow_best(5) == [LUCKY]
+
+
+async def test_several_tokens_of_one_creator_are_one_find(store: RadarStore) -> None:
+    """Being told early by somebody who launches tokens isn't finding them."""
+    market = launch_market()
+    for number in range(3):
+        Launch(market, number, creator=addr(0xC0)).buy(SHARP, minute=10)
+    await store.save_scan(INK, await _scan(market))
+    assert await store.follow_best(5) == []
+
+
 # -- alerts --------------------------------------------------------------------------------
 
 

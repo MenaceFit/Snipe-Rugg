@@ -29,11 +29,12 @@ from snipe_rugg.db.repository import (
 from snipe_rugg.dev.patterns import assess_dev
 from snipe_rugg.dev.service import DevMonitorService
 from snipe_rugg.discovery.dexscreener import DexScreenerClient
-from snipe_rugg.discovery.trending import find_trending_solana_pairs
+from snipe_rugg.discovery.trending import find_trending
 from snipe_rugg.graph.analysis import funded_by, funders_of, shares_a_funder_with
 from snipe_rugg.graph.render import render_bubble_map
 from snipe_rugg.graph.service import GraphService
 from snipe_rugg.providers.base import StreamingProvider
+from snipe_rugg.radar.text import dollars, label
 from snipe_rugg.strategy.models import StrategyConfig
 from snipe_rugg.tracking.keys import wallet_subscription_key
 from snipe_rugg.traders.insiders import InsiderSignal
@@ -335,17 +336,17 @@ class TraderCommandService:
         self._analysis_service = analysis_service
 
     async def trending(self) -> str:
-        pairs = await find_trending_solana_pairs(self._dexscreener_client)
+        pairs = await find_trending(self._dexscreener_client)
         if not pairs:
-            return "No trending Solana pairs found right now."
-
-        lines = ["Trending Solana tokens (by 24h volume):"]
+            return "No trending Solana token found right now."
+        lines = ["Tokens promoted on DexScreener right now, busiest first (last hour):"]
         for pair in pairs:
-            symbol = pair.base_token.symbol or "?"
-            address = pair.base_token.address or "?"
-            vol = f"${pair.volume.h24:,.0f}" if pair.volume.h24 is not None else "n/a"
-            liq = f"${pair.liquidity.usd:,.0f}" if pair.liquidity.usd is not None else "n/a"
-            lines.append(f"{symbol} — `{address}` — 24h vol: {vol}, liquidity: {liq}")
+            change = f"{pair.price_change.h1:+.0f}%" if pair.price_change.h1 is not None else "?"
+            lines.append(
+                f"{label(pair.base_token.symbol or '')} — `{pair.base_token.address}` — {change}, "
+                f"volume {dollars(pair.volume.h1)} (24h: {dollars(pair.volume.h24)}), liquidity {dollars(pair.liquidity.usd)}"
+            )
+        lines.append("Promotion is paid for: check who bought early with `/token traders <mint>`.")
         return "\n".join(lines)
 
     async def traders(self, mint: str) -> str:
