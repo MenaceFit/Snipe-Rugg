@@ -13,7 +13,7 @@ from snipe_rugg.evm.tokens import TokenInfo
 from snipe_rugg.radar import report
 from snipe_rugg.radar.desk import Kind
 from snipe_rugg.radar.hot import Heat, Ranking
-from snipe_rugg.radar.outcomes import FollowUp, summarize
+from snipe_rugg.radar.outcomes import FollowUp, Results, summarize
 from snipe_rugg.radar.pools import Pool
 from snipe_rugg.radar.safety import Check, Level, Safety
 from snipe_rugg.radar.scan import scan_chain
