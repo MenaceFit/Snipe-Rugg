@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="key" content="{{key}}">
+<title>Snipe-Rugg</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<nav class="rail" aria-label="Pages">
+  <p class="brand"><img src="/static/icon.svg" alt="" width="28" height="28">Snipe-Rugg</p>
+  <a href="#radar">Radar</a>
+  <a href="#alertes">Alertes<span class="unread" id="unread" hidden></span></a>
+  <a href="#runners">Runners</a>
+  <a href="#wallets">Wallets</a>
+  <a href="#explorer">Explorer</a>
+  <a href="#token">Vérifier un token</a>
+  <a href="#reglages">Réglages</a>
+  <button type="button" class="quiet" id="quit">Quitter</button>
+</nav>
+<div class="deck">
+  <p class="lost" id="lost" role="alert" hidden>Le programme ne répond plus. Relance-le avec Snipe-Rugg.bat, puis recharge cette page.</p>
+  <main id="main" tabindex="-1"></main>
+</div>
+<dialog id="drawer" aria-label="Détails"></dialog>
+<p class="toast" id="toast" role="status" hidden></p>
+</body>
+</html>

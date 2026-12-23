@@ -30,6 +30,7 @@ LOG_FILE = Path("snipe_rugg.log")
 _START = """\
 Find the wallets that get into runners early, on any EVM chain, and follow them live.
 
+  snipe-rugg app                 everything, in a window
   snipe-rugg run                 all of the following, on its own
 
   snipe-rugg hot                 which small chains are moving right now
@@ -55,6 +56,8 @@ def _parser() -> argparse.ArgumentParser:
         added.set_defaults(action=action)
         return added
 
+    app = command("app", _window, "Everything in a window (in French), for this computer only")
+    app.add_argument("--no-window", action="store_true", help="only tell its address")
     run = command("run", _run_alone, "All of it, on its own: find chains, scan them, follow the best wallets, tell what they buy")
     run.add_argument("--top", type=int, default=15, metavar="N", help="how many people to follow (15 by default)")
     run.add_argument("--chains", type=int, default=8, metavar="N", help="chains scanned each time (8 by default)")
@@ -151,6 +154,24 @@ def _tell(question: Callable[[Answers, argparse.Namespace], Awaitable[str]]) -> 
         print(await question(answers, options))
 
     return action
+
+
+async def _window(answers: Answers, options: argparse.Namespace) -> None:
+    from snipe_rugg.app.launch import find_running, open_window, serve  # only useful here
+
+    folder = Path.cwd()
+    show = (lambda address: None) if options.no_window else open_window
+    running = await find_running(folder)
+    if running:
+        print(f"Snipe-Rugg est déjà ouvert : {running}")
+        show(running)
+        return
+
+    def opened(address: str) -> None:
+        print(f"Snipe-Rugg est ouvert : {address}\nGarde cette fenêtre : la fermer arrête le programme.", flush=True)
+        show(address)
+
+    await serve(answers.radar, folder, opened)
 
 
 async def _watch(answers: Answers, options: argparse.Namespace) -> None:

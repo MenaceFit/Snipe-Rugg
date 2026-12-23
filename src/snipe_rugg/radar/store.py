@@ -266,6 +266,12 @@ class RadarStore:
         async with self._sessions() as session:
             return (await session.scalars(query)).all()
 
+    async def early_buyers(self, chain_id: int, token: str, *, limit: int = 50) -> Sequence[RadarHit]:
+        """Who bought a runner early, first one first."""
+        query = select(RadarHit).where(RadarHit.chain_id == chain_id, RadarHit.token == token.lower())
+        async with self._sessions() as session:
+            return (await session.scalars(query.order_by(RadarHit.rank).limit(limit))).all()
+
     async def past_hits(self) -> dict[str, int]:
         """How many runners each wallet ever bought early, everywhere."""
         async with self._sessions() as session:

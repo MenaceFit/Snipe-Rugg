@@ -28,6 +28,75 @@ jobs:
       - run: pytest -q
       - run: snipe-rugg --help
 
+  # What somebody does with the zip: extract it, double-click, look at the window.
+  windows-installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: [present, missing]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      SNIPE_RUGG_NO_PAUSE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract the zip in a folder with a difficult name
+        shell: pwsh
+        run: |
+          git archive --format=zip --prefix=Snipe-Rugg/ -o "$env:RUNNER_TEMP/s.zip" HEAD
+          Expand-Archive "$env:RUNNER_TEMP/s.zip" "$env:RUNNER_TEMP/Téléchargés & l'été (1)"
+          "FOLDER=$env:RUNNER_TEMP/Téléchargés & l'été (1)/Snipe-Rugg" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install
+        shell: pwsh
+        run: |
+          $options = @("-SansOuvrir"); if ("${{ matrix.python }}" -eq "missing") { $options += "-IgnorerPython" }
+          & "$env:FOLDER/Installer.bat" @options
+          $code = $LASTEXITCODE
+          Get-Content "$env:FOLDER/installation.log" -Tail 15
+          if ($code -ne 0) { throw "code $code" }
+          $home_ = & "$env:FOLDER/.venv/Scripts/python.exe" -c "import sys; print(sys.version, sys.base_prefix)"
+          Write-Host $home_
+          if ("${{ matrix.python }}" -eq "missing" -and $home_ -notmatch "Programs") { throw "used the Python that was there" }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))/Snipe-Rugg.lnk")
+          if (-not (Test-Path -LiteralPath $link.TargetPath)) { throw "the shortcut leads nowhere: $($link.TargetPath)" }
+          if (-not (Test-Path -LiteralPath "$env:FOLDER/.env")) { throw "no .env" }
+      - name: Open, look, open again, quit
+        shell: pwsh
+        run: |
+          $bat = "$env:FOLDER/Snipe-Rugg.bat"
+          $job = Start-Job { param($bat) $env:SNIPE_RUGG_NO_PAUSE = "1"; & $bat --no-window; "code $LASTEXITCODE" } -ArgumentList $bat
+          $note = "$env:FOLDER/snipe_rugg_app.json"
+          foreach ($i in 1..60) { if (Test-Path -LiteralPath $note) { break }; Start-Sleep 1 }
+          Receive-Job $job -Keep
+          $app = Get-Content -LiteralPath $note | ConvertFrom-Json
+          $address = "http://127.0.0.1:$($app.port)"; $key = @{ "X-Snipe-Rugg-Key" = $app.key }
+          if ((Invoke-WebRequest "$address/").Content -notmatch "Snipe-Rugg") { throw "no page" }
+          if ((Invoke-RestMethod "$address/api/chains" -Headers $key).Count -lt 200) { throw "no chains" }
+          Invoke-RestMethod "$address/api/doctor" -Headers $key | Format-Table
+          $again = & $bat --no-window | Out-String
+          if ($again -notmatch "déjà ouvert|:$($app.port)/") { throw "started twice: $again" }
+          Invoke-RestMethod "$address/api/quit" -Method Post -Headers $key -Body "{}" | Out-Null
+          Wait-Job $job -Timeout 30 | Out-Null
+          $said = Receive-Job $job | Out-String
+          Write-Host $said
+          if ($said -notmatch "code 0") { throw "did not end well" }
+      - name: Installing over it keeps working
+        if: matrix.python == 'present'
+        shell: pwsh
+        run: |
+          & "$env:FOLDER/Installer.bat" -SansOuvrir -SansRaccourci
+          if ($LASTEXITCODE -ne 0) { throw "code $LASTEXITCODE" }
+      - name: Opened inside the zip, it says what to do
+        if: matrix.python == 'present'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP/alone" | Out-Null
+          Copy-Item "$env:FOLDER/Installer.bat" "$env:RUNNER_TEMP/alone"
+          $said = & "$env:RUNNER_TEMP/alone/Installer.bat" | Out-String
+          Write-Host $said
+          if ($LASTEXITCODE -ne 1 -or $said -notmatch "Extraire tout") { throw "unclear" }
+          exit 0
+
   postgresql:
     runs-on: ubuntu-latest
     timeout-minutes: 15

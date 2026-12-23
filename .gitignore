@@ -20,3 +20,4 @@ build/
 *.db-shm
 *.db-wal
 snipe_rugg_chains.json
+snipe_rugg_app.json

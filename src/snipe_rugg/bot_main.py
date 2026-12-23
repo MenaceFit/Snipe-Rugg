@@ -187,7 +187,8 @@ def _radar_work(radar: Radar, sink: DiscordAlertSink, settings: Settings) -> Cal
     watching = WatchSettings(major_chains=settings.radar_major_chains, only_strong=settings.radar_only_agreed)
     if not settings.radar_autopilot:
         return radar.watch(sink.send_alert, watching, report=_note).run
-    return Autopilot(radar, sink.send_alert, AutopilotSettings(follow=settings.radar_follow), watching, report=_note).run
+    rhythm = AutopilotSettings(settings.radar_chains, settings.radar_every_hours, follow=settings.radar_follow)
+    return Autopilot(radar, sink.send_alert, rhythm, watching, report=_note).run
 
 
 def _note(news: str) -> None:

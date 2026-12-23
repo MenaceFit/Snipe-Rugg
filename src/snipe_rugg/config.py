@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     radar_autopilot: bool = True
     """Look for chains, runners and wallets every few hours, and follow the best ones."""
     radar_follow: int = 15
+    radar_chains: int = 8
+    """How many chains are scanned at each search."""
+    radar_every_hours: float = 8.0
     radar_only_agreed: bool = False
     """Tell a purchase only when several of the people followed buy the same token."""
     radar_major_chains: bool = False
