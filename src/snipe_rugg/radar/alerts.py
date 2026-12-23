@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from snipe_rugg.chains.models import Chain
 from snipe_rugg.evm.tokens import TokenInfo
@@ -14,7 +15,7 @@ from snipe_rugg.radar.desk import Kind, Signal
 from snipe_rugg.radar.money import Money
 from snipe_rugg.radar.safety import Level, Safety
 from snipe_rugg.radar.scan import Scan
-from snipe_rugg.radar.store import WalletReport
+from snipe_rugg.radar.store import AlertRecord, WalletReport
 from snipe_rugg.radar.text import ago, count, dollars, label, multiple, short, unit_price
 
 _MAX_LINES = 10
@@ -27,6 +28,8 @@ class Alert:
     links: tuple[tuple[str, str], ...] = ()
     strong: bool = False
     """Several people agree: worth a notification even when single purchases aren't."""
+    facts: Mapping[str, Any] = field(default_factory=dict, compare=False)
+    """The same as plain values, `topic` first, for whoever words it otherwise."""
 
     def plain(self) -> str:
         lines = [self.title, *(f"  {line}" for line in self.text.splitlines()), *(f"  {name}: {url}" for name, url in self.links)]
@@ -70,7 +73,83 @@ def about_trade(signal: Signal, dossier: Dossier) -> Alert:
     lines.append(trade.token)
     links = [("Chart", chain.token_url(trade.token)), ("Transaction", chain.transaction_url(trade.tx_hash))]
     links.append(("Token", chain.address_url(trade.token)))
-    return Alert(title, "\n".join(lines), tuple((name, url) for name, url in links if url), signal.kind is Kind.CONVERGENCE)
+    return Alert(
+        title,
+        "\n".join(lines),
+        tuple((name, url) for name, url in links if url),
+        signal.kind is Kind.CONVERGENCE,
+        _facts_of(signal, dossier),
+    )
+
+
+def _facts_of(signal: Signal, dossier: Dossier) -> dict[str, Any]:
+    trade = signal.trade
+    value = dossier.money.usd(trade.coins) if trade.coins is not None else None
+    facts = _about(dossier.chain, trade.token, dossier.info.symbol) | {
+        "topic": signal.kind.value,
+        "traded_at": trade.timestamp,
+        "people": signal.people,
+        "wallets": [_person(wallet, dossier.names, dossier.reports.get(wallet)) for wallet in signal.wallets],
+    }
+    if signal.kind is Kind.EXIT:
+        return facts | {"multiple": signal.multiple, "since_alert": dossier.since_alert}
+    safety = dossier.safety
+    return facts | {
+        "age": dossier.age,
+        "value_usd": value,
+        "price_usd": None if value is None else value / max(dossier.info.whole(trade.amount), 1e-30),
+        "safety": safety and {
+            "level": safety.level.value,
+            "checks": [{"name": c.name, "level": c.level.value, "detail": c.detail} for c in safety.checks],
+        },
+    }
+
+
+def _about(chain: Chain, token: str, symbol: str) -> dict[str, Any]:
+    return {"chain": chain.key, "chain_name": chain.name, "token": token, "symbol": label(symbol)}
+
+
+def _person(wallet: str, names: Mapping[str, str], report: WalletReport | None) -> dict[str, Any]:
+    return {
+        "wallet": wallet,
+        "name": names.get(wallet),
+        "runners": len(report.hits) if report else 0,
+        "best": max((hit.multiple for hit in report.hits), default=None) if report else None,
+        "wins": report.wins if report else 0,
+        "losses": report.losses if report else 0,
+        "score": report.score if report else None,
+        "labels": list(report.labels) if report else [],
+    }
+
+
+STEPS = (2, 5, 10, 25, 50, 100)
+"""Climbs since the alert worth a message."""
+
+
+def about_climb(chain: Chain, record: AlertRecord, step: int, *, now: float, holding: int) -> Alert:
+    """The token climbed since its alert: the moment to decide what to do with it."""
+    symbol = label(record.symbol)
+    still = {0: "Nobody you follow is known to be in any more.", 1: "1 person you follow is still in."}
+    lines = [
+        f"It is now at {multiple(now)} the price of the alert.",
+        still.get(holding, f"{holding} people you follow are still in."),
+        "Most tokens that climb fall back, some to nothing.",
+        record.token,
+    ]
+    facts = _about(chain, record.token, record.symbol) | {"topic": "climb", "step": step, "now": now, "people": holding}
+    return Alert(f"{symbol} on {chain.name} reached x{step}", "\n".join(lines), _token_links(chain, record.token), True, facts)
+
+
+def about_withdrawal(chain: Chain, record: AlertRecord) -> Alert:
+    text = f"Nobody can sell it any more on {chain.name}: it is worth nothing.\n{record.token}"
+    facts = _about(chain, record.token, record.symbol) | {"topic": "withdrawal"}
+    title = f"The liquidity of {label(record.symbol)} was withdrawn"
+    return Alert(title, text, _token_links(chain, record.token), True, facts)
+
+
+def _token_links(chain: Chain, token: str) -> tuple[tuple[str, str], ...]:
+    links = [("Chart", chain.token_url(token)), ("Token", chain.address_url(token))]
+    return tuple((name, url) for name, url in links if url)
 
 
 def _about_exit(signal: Signal, dossier: Dossier, sold: str, when: str) -> list[str]:
@@ -96,7 +175,10 @@ def about_arrival(
     lines.append(f"Purchases there will be told from now on. To see what runs there: snipe-rugg scan {chain.key}")
     url = chain.address_url(wallets[0])
     links = (("Wallet", url),) if url and len(wallets) == 1 else ()
-    return Alert(f"{who} started using {chain.name}", "\n".join(lines), links, strong=len(wallets) > 1)
+    return Alert(f"{who} started using {chain.name}", "\n".join(lines), links, strong=len(wallets) > 1, facts={
+        "topic": "arrival", "chain": chain.key, "chain_name": chain.name,
+        "wallets": [_person(wallet, names, reports.get(wallet)) | {"transactions": sent} for wallet, sent in transactions.items()],
+    })
 
 
 def about_round(scans: Sequence[tuple[Chain, Scan]], *, following: int) -> Alert:
@@ -108,13 +190,16 @@ def about_round(scans: Sequence[tuple[Chain, Scan]], *, following: int) -> Alert
         what = f", the best {label(best.token.symbol)} {multiple(best.multiple)}" if best else ""
         lines.append(f"{chain.name}: {count(len(scan.hunt.runners), 'runner')}{what}")
     lines.append(f"Following {count(following, 'person', 'people')}.")
-    return Alert(f"{count(found, 'runner')} found on {count(len(scans), 'chain')}", "\n".join(lines))
+    return Alert(f"{count(found, 'runner')} found on {count(len(scans), 'chain')}", "\n".join(lines), facts={
+        "topic": "round", "runners": found, "following": following,
+        "chains": [{"chain": chain.key, "chain_name": chain.name, "runners": len(scan.hunt.runners)} for chain, scan in scans],
+    })
 
 
 def about_noise(wallet: str, tokens: int, *, names: Mapping[str, str]) -> Alert:
     who = _who(wallet, names)
     text = f"{who} buys too many tokens ({tokens} new ones within an hour): only those other people also buy will be told about."
-    return Alert(f"{who} is now quiet", text)
+    return Alert(f"{who} is now quiet", text, facts={"topic": "noise", "tokens": tokens, "wallets": [_person(wallet, names, None)]})
 
 
 def about_start(
@@ -132,7 +217,10 @@ def about_start(
     if len(ranked) > _MAX_LINES:
         lines.append(f"and {len(ranked) - _MAX_LINES} more")
     plural = "tokens" if len(held) > 1 else "token"
-    return Alert(f"{chain.name}, last {hours:.0f} h: {len(held)} {plural} bought and still held", "\n".join(lines))
+    return Alert(f"{chain.name}, last {hours:.0f} h: {len(held)} {plural} bought and still held", "\n".join(lines), facts={
+        "topic": "start", "chain": chain.key, "chain_name": chain.name, "hours": hours,
+        "held": [{"token": i.address, "symbol": label(i.symbol), "people": len(people), "since": since} for i, people, since in ranked],
+    })
 
 
 def _who(wallet: str, names: Mapping[str, str]) -> str:

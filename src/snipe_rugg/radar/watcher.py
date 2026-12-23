@@ -52,7 +52,7 @@ class WatchSettings:
     """Between two tries on a chain that doesn't answer."""
     followed_every: float = 30.0
     arrivals_every: float = 900.0
-    outcomes_every: float = 300.0
+    outcomes_every: float = 120.0
     remember_hours: float = 48.0
 
 

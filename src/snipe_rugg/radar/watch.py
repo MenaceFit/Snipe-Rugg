@@ -11,7 +11,7 @@ import asyncio
 import logging
 import time
 from collections import defaultdict, deque
-from collections.abc import Awaitable, Callable, Coroutine, Sequence
+from collections.abc import Awaitable, Callable, Collection, Coroutine, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, TypeVar
 
@@ -24,12 +24,15 @@ from snipe_rugg.evm.history import find_births
 from snipe_rugg.evm.rpc import EvmRpcError
 from snipe_rugg.evm.tokens import TokenInfo, describe_tokens
 from snipe_rugg.radar.alerts import (
+    STEPS,
     Alert,
     Dossier,
     about_arrival,
+    about_climb,
     about_noise,
     about_start,
     about_trade,
+    about_withdrawal,
 )
 from snipe_rugg.radar.desk import HOUR, Desk, Kind, Signal
 from snipe_rugg.radar.early import swaps_of
@@ -326,11 +329,18 @@ class Watch:
 
     async def _measure_outcomes(self) -> None:
         by_chain: dict[int, list[AlertRecord]] = defaultdict(list)
-        for record in await self._store.alerts(since=int(self._now() - _GIVE_UP_MEASURING), unfinished=True):
-            by_chain[record.chain_id].append(record)
-        await asyncio.gather(*(self._measure_chain(chain_id, records) for chain_id, records in by_chain.items()))
+        first: dict[tuple[int, str], AlertRecord] = {}
+        for record in await self._store.alerts(since=int(self._now() - _GIVE_UP_MEASURING)):
+            if record.follow_up is None:
+                continue
+            first.setdefault((record.chain_id, record.token), record)
+            if not record.follow_up.finished:
+                by_chain[record.chain_id].append(record)
+        reference = {record.id for record in first.values()}
+        await asyncio.gather(*(self._measure_chain(chain_id, records, reference) for chain_id, records in by_chain.items()))
 
-    async def _measure_chain(self, chain_id: int, records: Sequence[AlertRecord]) -> None:
+    async def _measure_chain(self, chain_id: int, records: Sequence[AlertRecord], reference: Collection[int | None]) -> None:
+        """`reference`: the first alert of each token, whose price later ones are compared with."""
         chain = self._registry.get(chain_id)
         if chain is None:
             return
@@ -342,6 +352,22 @@ class Watch:
                     if measured is None:
                         return  # the chain isn't answering: later
                     await self._store.update_alert(replace(record, follow_up=measured))
+                    if record.id in reference:
+                        await self._tell_the_sequel(chain, record, record.follow_up, measured)
+
+    async def _tell_the_sequel(self, chain: Chain, record: AlertRecord, before: FollowUp, after: FollowUp) -> None:
+        post = self._posts.get(chain.chain_id)
+        latest = post.told.get(record.token, record) if post else record
+        if self._settings.only_strong and max(record.people, latest.people) < 2:
+            return
+        if after.withdrawn:
+            if not before.withdrawn:
+                await self._send(about_withdrawal(chain, record))
+            return
+        passed = [step for step in STEPS if before.peak < step <= after.peak]
+        if passed:
+            holding = len(post.watcher.desk.holders.get(record.token, ())) if post else 0
+            await self._send(about_climb(chain, record, passed[-1], now=after.last, holding=holding))
 
     # -- helpers ------------------------------------------------------------------------------
 

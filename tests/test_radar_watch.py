@@ -403,3 +403,68 @@ async def test_what_became_of_an_alert_is_measured(world: World) -> None:
     [record] = await world.store.alerts()
     assert record.follow_up is not None
     assert record.follow_up.peak == pytest.approx(4, rel=0.15)
+
+
+async def test_a_climb_after_the_alert_is_told_once_per_step(world: World) -> None:
+    """In blind tests the good tokens climbed high, then fell to nothing: when to sell is the question."""
+    await world.store.follow(ANN)
+    world.appear(ANN, "ink")
+    coin = world.coin()
+    async with _running(world.watch()):
+        world.buy(ANN, coin)
+        await _until(lambda: world.about("bought COIN"))
+        for i in range(6):
+            world.buy(addr(0x6000 + i), coin, factor=2.6)
+        await _until(lambda: world.about("COIN on Ink reached x2"))
+        await _a_while()
+        assert len(world.about("reached")) == 1
+        for i in range(6):
+            world.buy(addr(0x6100 + i), coin, factor=12)
+        await _until(lambda: world.about("COIN on Ink reached x10"))
+        await _a_while()
+    assert [alert.facts["step"] for alert in world.about("reached")] == [2, 10]  # x5 was passed on the way
+
+
+async def test_liquidity_withdrawn_after_an_alert_is_told(world: World) -> None:
+    await world.store.follow(ANN)
+    world.appear(ANN, "ink")
+    coin = world.coin()
+    async with _running(world.watch()):
+        world.buy(ANN, coin)
+        await _until(lambda: world.about("bought COIN"))
+        await _until(lambda: world.about("bought COIN"))
+        world.ink.node.head += 5
+        world.ink.withdraw(coin[1], block=world.ink.node.head - 1)
+        await _until(lambda: world.about("liquidity of COIN was withdrawn"))
+        await _a_while()
+    assert len(world.about("was withdrawn")) == 1
+
+
+async def test_steps_already_told_are_not_told_after_a_restart(world: World) -> None:
+    await world.store.follow(ANN)
+    world.appear(ANN, "ink")
+    coin = world.coin()
+    async with _running(world.watch()):
+        world.buy(ANN, coin)
+        await _until(lambda: world.about("bought COIN"))
+        for i in range(6):
+            world.buy(addr(0x6000 + i), coin, factor=3)
+        await _until(lambda: world.about("reached x2"))
+    async with _running(world.watch()):
+        await _a_while()
+    assert len(world.about("reached")) == 1
+
+
+async def test_an_alert_also_carries_its_facts(world: World) -> None:
+    """For whoever shows it otherwise than as this text."""
+    await world.store.follow(ANN, name="ann")
+    world.appear(ANN, "ink")
+    coin = world.coin()
+    async with _running(world.watch()):
+        world.buy(ANN, coin)
+        await _until(lambda: world.about("bought COIN"))
+    [alert] = world.about("bought COIN")
+    facts = alert.facts
+    assert (facts["topic"], facts["chain"], facts["symbol"], facts["token"]) == ("buy", "ink", "COIN", coin[0])
+    assert facts["wallets"] == [{"wallet": ANN, "name": "ann", "runners": 0, "best": None, "wins": 0, "losses": 0, "score": None, "labels": []}]
+    assert facts["age"] is not None and facts["safety"]["checks"]
