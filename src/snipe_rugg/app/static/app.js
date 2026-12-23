@@ -92,7 +92,7 @@ function redraw(id, value, build) {
 function alertBox(item) {
   const told = tell(item), f = item.facts;
   const about = f.token ? [f.token, f.chain] : null;
-  return h("article", { className: `alert ${item.strong ? "strong" : ""}` },
+  return h("article", { className: `alert ${item.strong && !told.faded ? "strong" : ""}` },
     h("h3", {}, told.title),
     told.verdict && told.verdict.level !== "ok" && h("p", { className: `verdict ${told.verdict.level}` }, told.verdict.text),
     told.lines.map((text) => h("p", {}, text)),

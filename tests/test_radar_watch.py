@@ -295,8 +295,9 @@ async def test_somebody_leaving(world: World) -> None:
         market = world.ink
         market.node.head += 5
         market.sell(ANN, pool, token, amount=0.5 / PRICE, receive=1.5, block=market.node.head - 1)
-        await _until(lambda: len(world.sent) == 2)
-    assert "x3.0" in world.sent[1].text
+        await _until(lambda: world.about("is leaving"))  # the climb may be told as well, before or after
+    [alert] = world.about("is leaving")
+    assert "x3.0" in alert.text
 
 
 async def test_a_wallet_buying_everything_is_muted_unless_others_agree(world: World) -> None:

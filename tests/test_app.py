@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -10,10 +11,12 @@ import httpx
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
+from snipe_rugg.app import server
 from snipe_rugg.app.control import Control
 from snipe_rugg.app.server import KEY_HEADER, build
 from snipe_rugg.chains.registry import Registry
 from snipe_rugg.db.base import create_engine, create_session_factory, init_models
+from snipe_rugg.radar import alerts
 from snipe_rugg.radar.alerts import Alert
 from snipe_rugg.radar.desk import Kind
 from snipe_rugg.radar.outcomes import FollowUp
@@ -270,3 +273,28 @@ async def test_the_diagnosis(page: Page) -> None:
 async def test_quitting(page: Page) -> None:
     await page.post("/api/quit")
     assert page.control.quitting.is_set()
+
+
+# -- the page itself ----------------------------------------------------------------
+
+
+STATIC = Path(server.__file__).parent / "static"
+
+
+def test_the_page_words_every_kind_of_alert() -> None:
+    told = set(re.findall(r'"topic": "(\w+)"', Path(alerts.__file__).read_text(encoding="utf-8"))) | {kind.value for kind in Kind}
+    worded = set(re.findall(r'case "(\w+)":', (STATIC / "words.js").read_text(encoding="utf-8")))
+    assert told and told <= worded
+
+
+async def test_the_page_only_asks_for_what_exists(page: Page) -> None:
+    asked = set(re.findall(r'["`](/api/[a-z/]+)', (STATIC / "app.js").read_text(encoding="utf-8")))
+    routes = " ".join(str(r.resource.canonical) for r in server.build(page.control).router.routes() if r.resource)
+    assert len(asked) > 12 and [path for path in asked if path.rstrip("/") not in routes] == []
+
+
+def test_the_page_never_reads_text_as_html() -> None:
+    """Token names are chosen by strangers."""
+    for script in STATIC.glob("*.js"):
+        text = script.read_text(encoding="utf-8")
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", text), script.name

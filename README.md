@@ -7,34 +7,69 @@ prévient quand ils achètent.
 - 212 chaînes EVM connues d'avance (Robinhood Chain, Ink, Elysium, Monad, Abstract…), et
   n'importe quelle autre à partir de l'adresse d'un de ses nœuds.
 - Aucune clé d'API, aucun compte, aucune configuration : tout est lu sur les nœuds publics.
-- Terminal, webhook Discord ou bot Discord complet. Solana est géré par le bot.
+- Une fenêtre en français, des alertes sur l'ordinateur et sur Discord. Aussi en ligne de
+  commande ou en bot Discord complet, qui gère en plus Solana.
 - Le programme **observe seulement**. Il n'achète rien et ne demande jamais de clé privée.
 
-## Installer
+![La page Radar : les runners trouvés, selon leur date et leur hausse](docs/fenetre.png)
 
-Il faut Python 3.12 ou plus récent.
+## Installer sur Windows
+
+1. Fais un clic droit sur le zip, **Extraire tout**. Choisis un dossier que tu garderas.
+2. Dans le dossier obtenu, double-clique sur **`Installer.bat`**.
+3. C'est tout : la fenêtre s'ouvre, et un raccourci **Snipe-Rugg** est posé sur le Bureau.
+
+Si Python manque, il est téléchargé depuis python.org, sa signature est vérifiée, et il est
+installé pour ton compte seulement, sans droits d'administrateur. Si Windows affiche « Windows a
+protégé votre ordinateur » (le fichier vient d'Internet et n'est pas signé), clique sur
+**Informations complémentaires** puis **Exécuter quand même**.
+
+En cas d'échec, le détail est dans `installation.log`. Relancer `Installer.bat` ne perd rien.
+
+**Mettre à jour** : extrais le nouveau zip dans un nouveau dossier, copie dedans `snipe_rugg.db`
+(ce qui a été trouvé) et `.env` (tes réglages) depuis l'ancien, puis lance son `Installer.bat`.
+
+**Désinstaller** : supprime le dossier et le raccourci.
+
+### Mac et Linux
+
+Il faut Python 3.12 à 3.14.
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install .          # Windows : .venv\Scripts\pip install .
-.venv/bin/snipe-rugg doctor      # Windows : .venv\Scripts\snipe-rugg doctor
+python3 -m venv .venv
+.venv/bin/pip install .
+.venv/bin/snipe-rugg app
 ```
 
-`doctor` vérifie que la mémoire, les nœuds et Discord répondent.
+## Utiliser la fenêtre
 
-## Utiliser
+Clique sur **Démarrer le radar**. Il classe les chaînes qui bougent, analyse les plus chaudes,
+choisit les meilleurs wallets, les suit et recommence toutes les 8 heures. La première recherche
+prend 15 à 60 minutes.
 
-Le plus simple, tout automatique :
+| Page | Ce qu'on y fait |
+|---|---|
+| Radar | démarrer, arrêter, voir les runners trouvés et les dernières alertes |
+| Alertes | tout ce qui a été annoncé, et ce que c'est devenu |
+| Runners | les tokens qui se sont multipliés, et qui les a achetés tôt |
+| Wallets | les meilleurs acheteurs, leur bilan ; suivre ou ajouter une adresse |
+| Explorer | chercher les chaînes actives, étudier une chaîne, tester à l'aveugle |
+| Vérifier un token | chercher les pièges connus avant d'acheter |
+| Réglages | Discord, nombre de wallets et de chaînes, diagnostic |
 
-```bash
-snipe-rugg run
-```
+Une petite fenêtre noire reste réduite : c'est le programme. **La fermer arrête la surveillance** ;
+fermer seulement la page, non. L'ordinateur doit rester allumé et ne pas se mettre en veille.
 
-Il classe les chaînes qui bougent, analyse les plus chaudes, choisit les meilleurs wallets,
-les suit et recommence toutes les 8 heures. Pour recevoir les alertes sur Discord sans créer
-de bot, copie `.env.example` sous le nom `.env` et remplis `DISCORD_WEBHOOK_URL`.
+Les alertes annoncent un achat, plusieurs wallets sur le même token, une vente, un token annoncé
+qui atteint x2, x5, x10…, et une liquidité retirée.
 
-Étape par étape :
+La page n'est accessible que depuis ton ordinateur.
+
+## Utiliser le terminal
+
+Tout existe aussi en commandes. Sous Windows, ouvre un terminal dans le dossier et écris
+`.venv\Scripts\snipe-rugg` à la place de `snipe-rugg`. `snipe-rugg run` fait la même chose que
+le bouton Démarrer. Étape par étape :
 
 | Commande | Ce qu'elle fait | Durée constatée |
 |---|---|---|
@@ -61,16 +96,18 @@ Avec Docker : `docker compose up --build`.
 
 ## Lire les résultats
 
+La fenêtre parle français ; le terminal et Discord gardent les mots anglais entre parenthèses.
+
 - **score** (sur 100) : trouvailles répétées, sélectivité, taux de réussite réel, profit, et
   ce qu'aurait gagné quelqu'un qui le copie avec 30 secondes de retard.
-- **+3 linked** : d'autres wallets très probablement tenus par la même personne. Ils comptent
+- **+3 wallets liés** (*+3 linked*) : d'autres wallets très probablement tenus par la même personne. Ils comptent
   pour une seule.
-- **POSSIBLE INSIDER**, **POSSIBLE SIDE WALLET** : des indices, jamais une preuve.
-- **HIGH-RISK REPEATED PATTERN** : souvent présent tôt sur des tokens dont la liquidité a
+- **insider possible**, **wallet secondaire possible** (*POSSIBLE INSIDER*, *POSSIBLE SIDE WALLET*) : des indices, jamais une preuve.
+- **schéma à risque répété** (*HIGH-RISK REPEATED PATTERN*) : souvent présent tôt sur des tokens dont la liquidité a
   ensuite été retirée. Jamais suivi automatiquement.
-- **Left out, their liquidity was withdrawn** : ils ont monté, puis quelqu'un a vidé le pool.
+- **Écartés car leur liquidité a été retirée** (*Left out, their liquidity was withdrawn*) : ils ont monté, puis quelqu'un a vidé le pool.
   Plus personne ne peut vendre : ce ne sont pas des trouvailles.
-- **No known trap found** ne veut pas dire « sûr ». Le programme ne dit jamais qu'un token l'est.
+- **Aucun piège connu trouvé** (*No known trap found*) ne veut pas dire « sûr ». Le programme ne dit jamais qu'un token l'est.
 
 ## Est-ce que ça marche ?
 
@@ -90,7 +127,7 @@ Sur Ink, aucun avantage. Sur Robinhood, les wallets choisis trouvent des tokens 
 plus haut, mais qui finissent presque à zéro : tout dépend du moment de la vente, et quatre tokens
 sont trop peu pour conclure. Considère les alertes comme des pistes à vérifier, pas comme des ordres d'achat.
 
-Refais ce test toi-même avec `snipe-rugg validate <chaîne>` avant de risquer quoi que ce soit.
+Refais ce test toi-même (page Explorer, **Tester à l'aveugle**, ou `snipe-rugg validate <chaîne>`) avant de risquer quoi que ce soit.
 
 ## Limites connues
 
@@ -101,7 +138,8 @@ Refais ce test toi-même avec `snipe-rugg validate <chaîne>` avant de risquer q
 - Les chaînes sont lues par échantillons : un runner très bref peut passer inaperçu.
 - Un virement direct en monnaie native (ETH…) ne laisse pas d'événement sur EVM : certains liens
   entre wallets restent invisibles.
-- Le retrait de liquidité est détecté après coup. Il ne peut pas être prédit.
+- La fenêtre ne couvre pas Solana : il faut le bot Discord.
+- Le retrait de liquidité est détecté après coup, l'alerte arrive trop tard pour vendre. Il ne peut pas être prédit.
 - Frais et glissement de prix ne sont pas déduits des résultats.
 
 ## Pour les développeurs

@@ -456,3 +456,12 @@ time, which earlier phases said had not been done. Fixed as a result:
 
 Known gaps: the bot was never run against a real Discord server from here, the Docker
 image was never built here, and win rates on Solana are per token only.
+
+## Phase 11 — A window and an installer (1.1) — **done**
+
+`Installer.bat`, `Snipe-Rugg.bat` and `snipe-rugg app` (see "The window" in
+`ARCHITECTURE.md`). An announced token is now followed up: x2, x5, x10… since the
+alert, and withdrawn liquidity, each told once.
+
+Known gaps: Solana isn't in the window; the installer isn't signed, so Windows may
+warn before running it; it was only run on GitHub's Windows machines.

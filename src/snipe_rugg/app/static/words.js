@@ -81,7 +81,8 @@ export function tell(item) {
       const paid = f.value_usd == null ? "" : ` pour ${dollars(f.value_usd)}, à ${price(f.price_usd)} l'unité`;
       return {
         title: f.topic === "buy" ? `${who(buyer)} a acheté ${f.symbol} ${place}` : `${f.people} personnes sont sur ${f.symbol} ${place}`,
-        lines: [`${who(buyer)} a acheté${paid}.${age}`, ...f.wallets.slice(0, 8).map((person) => `${who(person)} : ${record(person)}`)],
+        lines: [`${f.topic === "buy" ? "Achat" : `Dernier achat, par ${who(buyer)},`}${paid}.${age}`,
+          ...f.wallets.slice(0, 8).map((person) => f.wallets.length > 1 ? `${who(person)} : ${record(person)}` : `Son bilan : ${record(person)}`)],
         verdict: verdict(f.safety),
       };
     }
@@ -96,7 +97,8 @@ export function tell(item) {
       };
     case "climb":
       return {
-        title: `${f.symbol} a atteint x${f.step} depuis l'alerte, ${place}`,
+        title: f.now < f.step / 2 ? `${f.symbol} est monté à x${f.step} depuis l'alerte puis retombé, ${place}` : `${f.symbol} a atteint x${f.step} depuis l'alerte, ${place}`,
+        faded: f.now < f.step / 2,
         lines: [`Il est maintenant à ${times(f.now)}. ${stillIn(f.people)}`, "La plupart des tokens qui montent retombent, parfois à zéro."],
       };
     case "withdrawal":

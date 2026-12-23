@@ -52,6 +52,30 @@ Decisions worth knowing before changing them:
 - **Newness.** Where no node remembers old state, "new" is a guess, and no climb is
   deduced from it.
 
+## The window (`app/`)
+
+`snipe-rugg app` serves one page on 127.0.0.1 and opens it as an app window. No
+build step and no framework: a few ES modules in `app/static`.
+
+| Module | Role |
+|---|---|
+| `control.py` | what the window can do: radar on and off, one search at a time, settings |
+| `server.py`, `views.py` | the routes, and what each answer looks like |
+| `french.py` | the engine's English messages, in French; a test finds any new one without a translation |
+| `env_file.py` | changes `.env` line by line and leaves the rest alone |
+| `launch.py` | one instance per folder; opens Edge or Chrome without tabs, else the browser |
+
+- **Any web page the user visits can call 127.0.0.1.** Every request needs a key made
+  at launch and only written in our page, and a local `Host` (against DNS rebinding).
+- **Strangers choose token names.** The page only ever writes text, never HTML, and
+  its content policy refuses inline scripts.
+- **Secrets go in, never out.** The page can replace the Discord webhook, not read it.
+- Alerts carry `facts`, plain values, next to their English text. The page words them
+  itself, so it never parses a sentence.
+
+`Installer.bat` only starts `windows/installer.ps1`. The `windows-installer` job runs both
+on a real Windows, with and without Python, from a folder with accents and an ampersand.
+
 ## The Solana engine
 
 ### Design principles

@@ -3,6 +3,8 @@ rem Double-clic : installe Snipe-Rugg dans ce dossier. Tout est fait par windows
 title Installation de Snipe-Rugg
 cd /d "%~dp0"
 if not exist "windows\installer.ps1" goto :notextracted
+rem Lance depuis PowerShell 7, Windows PowerShell heriterait de modules qui ne sont pas les siens.
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -File "windows\installer.ps1" %*
 set "RESULT=%ERRORLEVEL%"
 if not defined SNIPE_RUGG_NO_PAUSE pause
